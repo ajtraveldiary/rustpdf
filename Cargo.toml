@@ -1,0 +1,21 @@
+[package]
+name = "toolkit"
+version = "0.1.0"
+edition = "2024"
+description = "A personal collection of small desktop tools"
+publish = false
+
+[dependencies]
+eframe = "0.38.1"
+# Not used directly: this turns on the fonts that draw icons such as ⬆ and ☰.
+egui = { version = "0.38.1", features = ["monochrome_emoji_fonts"] }
+lopdf = "0.48.0"
+rfd = "0.18.0"
+tempfile = "3.27.0"
+thiserror = "2.0.27"
+
+[dev-dependencies]
+
+[profile.release]
+lto = "thin"
+strip = true
