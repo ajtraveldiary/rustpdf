@@ -8,6 +8,25 @@ A small desktop app that collects personal tools in one window. It works offline
 
 Drop PDFs in, put them in order, then choose where to save. The originals are never changed.
 
+Each PDF lies on the table as a stack of paper:
+
+- **Skim it:** move the mouse across a stack to leaf through its pages.
+- **Look inside:** double-click a stack, then turn pages with the arrow keys or the mouse wheel. Esc goes back.
+- **Rearrange:** drag a stack. The others make room where it will land; Esc cancels.
+- **More:** right-click a stack for Move to start, Move to end, Show in folder and Remove.
+
+| Keys | |
+|---|---|
+| Ctrl+O | Add PDFs |
+| Ctrl+Z | Undo the last change to the list |
+| Arrow keys, Enter | Choose a stack, look inside |
+| Alt+arrow keys | Move the chosen stack |
+| Delete | Take the chosen stack off the list |
+| Ctrl+scroll | Larger or smaller pages |
+
+The window follows the light or dark setting in Windows. The page pictures are only for looking at.
+A merge never uses them, so a page that looks slightly off here is still merged exactly.
+
 Pages are copied as they are, never turned into images, so text stays selectable, including the hidden
 text in scanned (OCR) PDFs.
 
@@ -37,7 +56,8 @@ Run these in this folder:
 
 1. Create a folder such as `src/tools/split_pdf/`. Keep the work itself in its own file, apart from the screen,
    so it can be tested without a window.
-2. Give the screen a type that implements `Tool` from `src/tools/mod.rs`: a `name`, and a `ui` that draws it.
+2. Give the screen a type that implements `Tool` from `src/tools/mod.rs`: a `name`, an `icon` from
+   `src/theme.rs`, and a `ui` that draws it. `theme` also has the shared colours and buttons.
 3. In `src/tools/mod.rs`, add `pub mod split_pdf;` and one line to the list in `all()`.
 
 `src/tools/merge_pdf/` is a working example. It also shows how to run slow work on another thread.

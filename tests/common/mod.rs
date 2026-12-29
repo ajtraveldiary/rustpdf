@@ -1,5 +1,8 @@
 //! Builds small PDFs for the tests and reads facts back out of merged ones.
 
+// Each test file is its own crate and uses only some of these.
+#![allow(dead_code)]
+
 use std::path::{Path, PathBuf};
 
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};

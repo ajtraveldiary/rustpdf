@@ -7,15 +7,20 @@ publish = false
 
 [dependencies]
 eframe = "0.38.1"
-# Not used directly: this turns on the fonts that draw icons such as ⬆ and ☰.
-egui = { version = "0.38.1", features = ["monochrome_emoji_fonts"] }
+hayro = "0.10.0"
 lopdf = "0.48.0"
+opener = { version = "0.9.0", features = ["reveal"] }
 rfd = "0.18.0"
 tempfile = "3.27.0"
 thiserror = "2.0.27"
 
 [dev-dependencies]
+egui_kittest = { version = "0.38.1", features = ["wgpu", "eframe"] }
 
 [profile.release]
 lto = "thin"
 strip = true
+
+# Drawing PDF pages is far too slow without optimization, even while developing.
+[profile.dev.package."*"]
+opt-level = 2

@@ -2,12 +2,15 @@
 
 mod attributes;
 mod damage;
+mod files;
 mod forms;
 mod layers;
 mod links;
 mod merge;
 mod objects;
 mod outlines;
+mod previews;
+mod render;
 mod source;
 mod ui;
 
