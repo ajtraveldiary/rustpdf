@@ -6,6 +6,7 @@ use lopdf::{Document, Object, ObjectId, dictionary};
 use tempfile::NamedTempFile;
 use thiserror::Error;
 
+use super::files::file_name;
 use super::forms::FormMerger;
 use super::layers::LayerMerger;
 use super::objects::renumber;
@@ -29,8 +30,19 @@ pub enum MergeError {
     Unreadable { file: String, source: lopdf::Error },
     #[error("{file} has no pages.")]
     NoPages { file: String },
+    #[error(
+        "Another {file} was put in this folder, and it was left alone. Merge again to choose what to do."
+    )]
+    NameTaken { file: String },
     #[error("Could not save {}: {source}", path.display())]
     Save { path: PathBuf, source: io::Error },
+}
+
+/// What to do with a file that already has the name of the output.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IfTaken {
+    Refuse,
+    Replace,
 }
 
 #[derive(Debug)]
@@ -42,7 +54,7 @@ pub struct MergeReport {
 
 /// Joins `inputs`, in order, into a new PDF at `output`. The inputs are never changed, and
 /// `output` is only written once the whole merge has worked.
-pub fn merge_files(inputs: &[PathBuf], output: &Path) -> Result<MergeReport, MergeError> {
+pub fn merge_files(inputs: &[PathBuf], output: &Path, if_taken: IfTaken) -> Result<MergeReport, MergeError> {
     if inputs.len() < 2 {
         return Err(MergeError::TooFewFiles);
     }
@@ -55,7 +67,10 @@ pub fn merge_files(inputs: &[PathBuf], output: &Path) -> Result<MergeReport, Mer
     }
     let page_count = merger.pages.len();
     let mut merged = merger.finish();
-    save(&mut merged, output).map_err(|source| MergeError::Save { path: output.to_path_buf(), source })?;
+    save(&mut merged, output, if_taken).map_err(|source| match source.kind() {
+        io::ErrorKind::AlreadyExists => MergeError::NameTaken { file: file_name(output) },
+        _ => MergeError::Save { path: output.to_path_buf(), source },
+    })?;
     Ok(MergeReport { page_count, warnings })
 }
 
@@ -144,12 +159,11 @@ fn check_output_is_not_an_input(inputs: &[PathBuf], output: &Path) -> Result<(),
     if !is_input {
         return Ok(());
     }
-    let file = output.file_name().unwrap_or(output.as_os_str()).to_string_lossy().into_owned();
-    Err(MergeError::OutputIsInput { file })
+    Err(MergeError::OutputIsInput { file: file_name(&output) })
 }
 
 /// Writes to a temporary file first, so a failed save never leaves a broken PDF behind.
-fn save(doc: &mut Document, output: &Path) -> io::Result<()> {
+fn save(doc: &mut Document, output: &Path, if_taken: IfTaken) -> io::Result<()> {
     let folder = output.parent().filter(|folder| !folder.as_os_str().is_empty());
     let mut file = NamedTempFile::new_in(folder.unwrap_or(Path::new(".")))?;
     let mut writer = BufWriter::new(&mut file);
@@ -158,6 +172,11 @@ fn save(doc: &mut Document, output: &Path) -> io::Result<()> {
     drop(writer);
     // Reach the disk before replacing an older file, so a power cut cannot lose both.
     file.as_file().sync_all()?;
-    file.persist(output).map_err(|error| error.error)?;
+    // The merge may have taken a while, so whether the name is free is only certain here.
+    match if_taken {
+        IfTaken::Refuse => file.persist_noclobber(output),
+        IfTaken::Replace => file.persist(output),
+    }
+    .map_err(|error| error.error)?;
     Ok(())
 }

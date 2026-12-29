@@ -1,22 +1,30 @@
-//! Colours, fonts and icons, shared by every tool.
+//! Colours, fonts, icons and buttons, shared by every tool.
 //!
-//! The look is a light table: documents bring the colour, everything around them stays quiet.
+//! The look follows Google Workspace: white, grey lines, and one blue for whatever matters most.
 
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use eframe::egui::epaint::text::{FontTweak, VariationCoords};
+use eframe::egui::style::WidgetVisuals;
+use eframe::egui::text::{LayoutJob, TextWrapping};
 use eframe::egui::{
-    self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Stroke, Theme,
+    self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Galley, IntoAtoms, Response,
+    RichText, Stroke, Theme, Vec2, pos2, vec2,
 };
 
-pub const RADIUS: u8 = 6;
-pub const BUTTON_HEIGHT: f32 = 32.0;
+pub const RADIUS: u8 = 8;
+pub const BUTTON_HEIGHT: f32 = 40.0;
+const ICON_BUTTON_SIZE: f32 = 36.0;
+const SMALL_BUTTON_SIZE: f32 = 28.0;
 const ICON_SIZE: f32 = 14.0;
-const ICON_BUTTON_PADDING: f32 = 8.0;
-const SEMIBOLD: &str = "semibold";
+const FIELD_RADIUS: u8 = 4;
+pub const FIELD_HEIGHT: f32 = 44.0;
+const MEDIUM: &str = "medium";
 const ICONS: &str = "icons";
+
+const GOOGLE_SANS: &[u8] = include_bytes!("../assets/fonts/GoogleSans-Regular.ttf");
+const GOOGLE_SANS_MEDIUM: &[u8] = include_bytes!("../assets/fonts/GoogleSans-Medium.ttf");
 
 /// Glyphs from the icon font that comes with Windows.
 pub mod icon {
@@ -35,77 +43,68 @@ pub mod icon {
     pub const DOCUMENTS: &str = "\u{E8C8}";
     pub const LOOK: &str = "\u{E890}";
     pub const CLEAR: &str = "\u{E74D}";
-    pub const ALL: [&str; 15] = [
-        LOOK, CLEAR, ADD, CLOSE, PREVIOUS, NEXT, BACK, LOCK, WARNING, DONE, UNDO, SORT, FOLDER, OPEN,
-        DOCUMENTS,
+    pub const HOME: &str = "\u{E80F}";
+    pub const PDF: &str = "\u{EA90}";
+    pub const ALL: [&str; 17] = [
+        HOME, PDF, LOOK, CLEAR, ADD, CLOSE, PREVIOUS, NEXT, BACK, LOCK, WARNING, DONE, UNDO, SORT, FOLDER,
+        OPEN, DOCUMENTS,
     ];
 }
 
 pub struct Palette {
-    /// The surface documents lie on.
-    pub table: Color32,
-    /// Bars and buttons around the table.
     pub surface: Color32,
     pub hover: Color32,
     pub line: Color32,
+    /// The outline of a text field, which has to stand out more than other lines.
+    pub field: Color32,
     pub ink: Color32,
     pub muted: Color32,
     pub accent: Color32,
+    pub accent_hover: Color32,
+    pub accent_pressed: Color32,
+    /// Behind whatever is selected.
+    pub tint: Color32,
     pub on_accent: Color32,
+    pub success: Color32,
     pub warning: Color32,
     pub danger: Color32,
     pub shadow: Color32,
 }
 
-const LIGHT: Palette = Palette {
-    table: Color32::from_rgb(0xE4, 0xE9, 0xEC),
-    surface: Color32::from_rgb(0xF8, 0xFA, 0xFB),
-    hover: Color32::from_rgb(0xE9, 0xEE, 0xF0),
-    line: Color32::from_rgb(0xCF, 0xD7, 0xDC),
-    ink: Color32::from_rgb(0x15, 0x21, 0x2B),
-    muted: Color32::from_rgb(0x52, 0x62, 0x6E),
-    accent: Color32::from_rgb(0x0B, 0x6B, 0x66),
+pub const COLORS: Palette = Palette {
+    surface: Color32::WHITE,
+    hover: Color32::from_rgb(0xF1, 0xF3, 0xF4),
+    line: Color32::from_rgb(0xDA, 0xDC, 0xE0),
+    field: Color32::from_rgb(0x80, 0x86, 0x8B),
+    ink: Color32::from_rgb(0x20, 0x21, 0x24),
+    muted: Color32::from_rgb(0x5F, 0x63, 0x68),
+    accent: Color32::from_rgb(0x1A, 0x73, 0xE8),
+    accent_hover: Color32::from_rgb(0x17, 0x65, 0xCC),
+    accent_pressed: Color32::from_rgb(0x17, 0x4E, 0xA6),
+    tint: Color32::from_rgb(0xE8, 0xF0, 0xFE),
     on_accent: Color32::WHITE,
-    warning: Color32::from_rgb(0x8A, 0x55, 0x00),
-    danger: Color32::from_rgb(0xB4, 0x2B, 0x2B),
-    shadow: Color32::from_rgba_premultiplied(4, 6, 8, 46),
+    success: Color32::from_rgb(0x18, 0x80, 0x38),
+    warning: Color32::from_rgb(0xB0, 0x60, 0x00),
+    danger: Color32::from_rgb(0xD9, 0x30, 0x25),
+    shadow: Color32::from_rgba_premultiplied(15, 16, 17, 64),
 };
 
-const DARK: Palette = Palette {
-    table: Color32::from_rgb(0x18, 0x1F, 0x24),
-    surface: Color32::from_rgb(0x22, 0x2B, 0x31),
-    hover: Color32::from_rgb(0x2E, 0x39, 0x40),
-    line: Color32::from_rgb(0x38, 0x45, 0x4D),
-    ink: Color32::from_rgb(0xE9, 0xEF, 0xF2),
-    muted: Color32::from_rgb(0x9F, 0xAF, 0xB9),
-    accent: Color32::from_rgb(0x5F, 0xC9, 0xBD),
-    on_accent: Color32::from_rgb(0x07, 0x25, 0x22),
-    warning: Color32::from_rgb(0xE9, 0xB4, 0x5C),
-    danger: Color32::from_rgb(0xF0, 0x8C, 0x84),
-    shadow: Color32::from_rgba_premultiplied(0, 0, 0, 120),
-};
-
-/// The colours for the theme in use, which follows Windows.
-pub fn palette(ui: &egui::Ui) -> &'static Palette {
-    if ui.visuals().dark_mode { &DARK } else { &LIGHT }
-}
-
-pub fn semibold(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Name(SEMIBOLD.into()))
+pub fn medium(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name(MEDIUM.into()))
 }
 
 pub fn icons(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(ICONS.into()))
 }
 
+/// Sets the look of the window. It is white even when Windows is dark.
 pub fn install(ctx: &egui::Context) {
     ctx.set_fonts(fonts());
-    apply_palette(ctx, Theme::Light, &LIGHT);
-    apply_palette(ctx, Theme::Dark, &DARK);
+    ctx.set_theme(Theme::Light);
     ctx.all_styles_mut(|style| {
-        style.spacing.item_spacing = egui::vec2(8.0, 6.0);
-        style.spacing.button_padding = egui::vec2(12.0, 7.0);
-        style.spacing.interact_size.y = BUTTON_HEIGHT;
+        style.spacing.item_spacing = vec2(8.0, 6.0);
+        style.spacing.button_padding = vec2(12.0, 7.0);
+        style.spacing.interact_size.y = 32.0;
         style.interaction.selectable_labels = false;
         // A fade would tint the white pages that scroll under it.
         style.spacing.scroll.fade.strength = 0.0;
@@ -113,63 +112,61 @@ pub fn install(ctx: &egui::Context) {
             (egui::TextStyle::Body, 14.0),
             (egui::TextStyle::Button, 14.0),
             (egui::TextStyle::Small, 12.0),
-            (egui::TextStyle::Heading, 22.0),
+            (egui::TextStyle::Heading, 24.0),
         ] {
             style.text_styles.insert(kind, FontId::proportional(size));
         }
+        style.visuals = visuals(&COLORS);
     });
 }
 
-fn apply_palette(ctx: &egui::Context, theme: Theme, colors: &Palette) {
-    ctx.style_mut_of(theme, |style| {
-        let visuals = &mut style.visuals;
-        visuals.panel_fill = colors.surface;
-        visuals.window_fill = colors.surface;
-        visuals.extreme_bg_color = colors.table;
-        visuals.faint_bg_color = colors.hover;
-        visuals.weak_text_color = Some(colors.muted);
-        visuals.warn_fg_color = colors.warning;
-        visuals.error_fg_color = colors.danger;
-        visuals.window_stroke = Stroke::new(1.0, colors.line);
-        visuals.selection.bg_fill = colors.accent;
-        visuals.selection.stroke = Stroke::new(1.0, colors.on_accent);
-        let widgets = &mut visuals.widgets;
-        for (state, fill, stroke) in [
-            (&mut widgets.noninteractive, colors.surface, colors.line),
-            (&mut widgets.inactive, colors.surface, colors.line),
-            (&mut widgets.hovered, colors.hover, colors.muted),
-            (&mut widgets.active, colors.line, colors.accent),
-            (&mut widgets.open, colors.hover, colors.line),
-        ] {
-            state.bg_fill = fill;
-            state.weak_bg_fill = fill;
-            state.bg_stroke = Stroke::new(1.0, stroke);
-            state.fg_stroke = Stroke::new(1.0, colors.ink);
-            state.corner_radius = CornerRadius::same(RADIUS);
-            state.expansion = 0.0;
-        }
-        // The rail and handle of a slider need to stand out from the bar they sit on.
-        widgets.inactive.bg_fill = colors.line;
-    });
+fn visuals(colors: &Palette) -> egui::Visuals {
+    let mut visuals = egui::Visuals::light();
+    visuals.panel_fill = colors.surface;
+    visuals.window_fill = colors.surface;
+    visuals.extreme_bg_color = colors.surface;
+    visuals.faint_bg_color = colors.hover;
+    visuals.weak_text_color = Some(colors.muted);
+    visuals.warn_fg_color = colors.warning;
+    visuals.error_fg_color = colors.danger;
+    visuals.window_stroke = Stroke::new(1.0, colors.line);
+    visuals.menu_corner_radius = CornerRadius::same(RADIUS);
+    visuals.selection.bg_fill = colors.accent.gamma_multiply(0.25);
+    visuals.selection.stroke = Stroke::new(2.0, colors.accent);
+    let widgets = &mut visuals.widgets;
+    for (state, fill, stroke) in [
+        (&mut widgets.noninteractive, colors.surface, colors.line),
+        (&mut widgets.inactive, colors.surface, colors.line),
+        (&mut widgets.hovered, colors.hover, colors.line),
+        (&mut widgets.active, colors.hover, colors.accent),
+        (&mut widgets.open, colors.hover, colors.line),
+    ] {
+        state.bg_fill = fill;
+        state.weak_bg_fill = fill;
+        state.bg_stroke = Stroke::new(1.0, stroke);
+        state.fg_stroke = Stroke::new(1.0, colors.ink);
+        state.corner_radius = CornerRadius::same(FIELD_RADIUS);
+        state.expansion = 0.0;
+    }
+    visuals
 }
 
-/// Windows' own interface fonts, with egui's built-in ones as a fallback.
+/// Google Sans for text. Windows' fonts draw the icons and any letter Google Sans lacks.
 fn fonts() -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
-    let fallback = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
-    let text = windows_font(&["SegUIVar.ttf", "segoeui.ttf"]);
-    let bold = windows_font(&["SegUIVar.ttf", "seguisb.ttf"]).map(|font| {
-        font.tweak(FontTweak { coords: VariationCoords::new([(b"wght", 600.0)]), ..Default::default() })
-    });
-    let icons = windows_font(&["SegoeIcons.ttf", "segmdl2.ttf"]);
+    let mut fallback = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
+    if let Some(font) = windows_font(&["SegUIVar.ttf", "segoeui.ttf"]) {
+        fonts.font_data.insert("windows".into(), Arc::new(font));
+        fallback.insert(0, "windows".into());
+    }
     for (family, font) in [
-        (FontFamily::Proportional, text),
-        (FontFamily::Name(SEMIBOLD.into()), bold),
-        (FontFamily::Name(ICONS.into()), icons),
+        (FontFamily::Proportional, Some(FontData::from_static(GOOGLE_SANS))),
+        (FontFamily::Name(MEDIUM.into()), Some(FontData::from_static(GOOGLE_SANS_MEDIUM))),
+        (FontFamily::Name(ICONS.into()), windows_font(&["SegoeIcons.ttf", "segmdl2.ttf"])),
     ] {
         let mut names = fallback.clone();
         if let Some(font) = font {
-            let name = format!("windows-{family}");
+            let name = format!("toolkit-{family}");
             fonts.font_data.insert(name.clone(), Arc::new(font));
             names.insert(0, name);
         }
@@ -184,41 +181,156 @@ fn windows_font(names: &[&str]) -> Option<FontData> {
     names.iter().find_map(|name| fs::read(folder.join(name)).ok()).map(FontData::from_owned)
 }
 
+/// Text in the slightly heavier weight, for names and buttons.
+pub fn strong(text: impl Into<String>, size: f32) -> RichText {
+    RichText::new(text).font(medium(size))
+}
+
+/// Lays out text on one line of at most `width`, ending in "…" if it does not fit.
+pub fn one_line(ui: &egui::Ui, text: &str, font: FontId, color: Color32, width: f32) -> Arc<Galley> {
+    let mut job = LayoutJob::simple_singleline(text.to_string(), font, color);
+    job.wrap = TextWrapping::truncate_at_width(width);
+    ui.painter().layout_job(job)
+}
+
+/// The colours of a rounded button: at rest, under the pointer, and pressed or focused.
+struct Look {
+    fills: [Color32; 3],
+    outline: Color32,
+    focus: Color32,
+}
+
+const FILLED: Look = Look {
+    fills: [COLORS.accent, COLORS.accent_hover, COLORS.accent_pressed],
+    outline: Color32::TRANSPARENT,
+    focus: COLORS.ink,
+};
+const OUTLINED: Look =
+    Look { fills: [COLORS.surface, COLORS.hover, COLORS.tint], outline: COLORS.line, focus: COLORS.accent };
+const BARE: Look = Look {
+    fills: [Color32::TRANSPARENT, COLORS.hover, COLORS.tint],
+    outline: Color32::TRANSPARENT,
+    focus: COLORS.accent,
+};
+
+/// The one button on a screen that moves the work forward. A `width` of zero fits the text.
+pub fn primary_button(ui: &mut egui::Ui, label: &str, width: f32, enabled: bool) -> Response {
+    let text = strong(label, 14.0).color(COLORS.on_accent);
+    let size = vec2(width, FIELD_HEIGHT);
+    if width == 0.0 {
+        return rounded(ui, text, label, &FILLED, size, 20.0, enabled);
+    }
+    // The text of a button wider than it follows the layout around it.
+    let centered = egui::Layout::top_down(egui::Align::Center);
+    ui.allocate_ui_with_layout(size, centered, |ui| rounded(ui, text, label, &FILLED, size, 20.0, enabled))
+        .inner
+}
+
+/// A button for everything else. `icon` goes before the text; it can be empty.
+pub fn button(ui: &mut egui::Ui, icon: &str, label: &str, enabled: bool) -> Response {
+    let text = strong(label, 14.0).color(COLORS.accent);
+    let size = vec2(0.0, BUTTON_HEIGHT);
+    if icon.is_empty() {
+        return rounded(ui, text, label, &OUTLINED, size, 16.0, enabled);
+    }
+    let icon = RichText::new(icon).font(icons(ICON_SIZE)).color(COLORS.accent);
+    rounded(ui, (icon, text), label, &OUTLINED, size, 18.0, enabled)
+}
+
+/// A button that is only blue text.
+pub fn text_button(ui: &mut egui::Ui, label: &str, enabled: bool) -> Response {
+    let text = strong(label, 14.0).color(COLORS.accent);
+    rounded(ui, text, label, &BARE, vec2(0.0, ICON_BUTTON_SIZE), 12.0, enabled)
+}
+
 /// A button that is only an icon. `label` is its tooltip and its name for screen readers.
-pub fn icon_button(ui: &mut egui::Ui, icon: &str, label: &str, enabled: bool) -> egui::Response {
-    let padding = ui.spacing().button_padding;
-    ui.spacing_mut().button_padding = egui::Vec2::splat(ICON_BUTTON_PADDING);
-    let text = egui::RichText::new(icon).font(icons(ICON_SIZE));
-    let button = egui::Button::new(text).min_size(egui::Vec2::splat(BUTTON_HEIGHT));
-    let response = ui.add_enabled(enabled, button).on_hover_text(label);
-    ui.spacing_mut().button_padding = padding;
+pub fn icon_button(ui: &mut egui::Ui, icon: &str, label: &str, enabled: bool) -> Response {
+    let text = RichText::new(icon).font(icons(ICON_SIZE)).color(COLORS.muted);
+    rounded(ui, text, label, &BARE, Vec2::splat(ICON_BUTTON_SIZE), 0.0, enabled).on_hover_text(label)
+}
+
+/// A small icon button that stays readable on top of a page.
+pub fn floating_button(ui: &mut egui::Ui, icon: &str, label: &str, enabled: bool) -> Response {
+    let text = RichText::new(icon).font(icons(11.0)).color(COLORS.ink);
+    rounded(ui, text, label, &OUTLINED, Vec2::splat(SMALL_BUTTON_SIZE), 0.0, enabled).on_hover_text(label)
+}
+
+fn rounded<'a>(
+    ui: &mut egui::Ui,
+    content: impl IntoAtoms<'a>,
+    label: &str,
+    look: &Look,
+    size: Vec2,
+    padding: f32,
+    enabled: bool,
+) -> Response {
+    let button = egui::Button::new(content).min_size(size);
+    let response = ui
+        .scope(|ui| {
+            ui.spacing_mut().button_padding = vec2(padding, 0.0);
+            let widgets = &mut ui.visuals_mut().widgets;
+            let states: [(&mut WidgetVisuals, Color32); 3] = [
+                (&mut widgets.inactive, look.outline),
+                (&mut widgets.hovered, look.outline),
+                (&mut widgets.active, look.focus),
+            ];
+            for ((state, outline), fill) in states.into_iter().zip(look.fills) {
+                state.weak_bg_fill = fill;
+                state.bg_stroke = Stroke::new(1.0, outline);
+                state.corner_radius = CornerRadius::same((size.y / 2.0) as u8);
+            }
+            ui.add_enabled(enabled, button)
+        })
+        .inner;
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
     response
 }
 
-/// A button with an icon before its text.
-pub fn button(ui: &mut egui::Ui, icon: &str, label: &str, enabled: bool) -> egui::Response {
-    let content = (egui::RichText::new(icon).font(icons(ICON_SIZE)), egui::RichText::new(label));
-    let response =
-        ui.add_enabled(enabled, egui::Button::new(content).min_size(egui::vec2(0.0, BUTTON_HEIGHT)));
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
+/// A slider with a round blue handle.
+pub fn slider(ui: &mut egui::Ui, value: &mut f32, range: std::ops::RangeInclusive<f32>) -> Response {
+    let response = ui
+        .scope(|ui| {
+            ui.spacing_mut().interact_size.y = 20.0;
+            let visuals = ui.visuals_mut();
+            visuals.selection.bg_fill = COLORS.accent;
+            // The slider can only paint its handle in the colour of the rail, so it is painted over below.
+            for state in
+                [&mut visuals.widgets.inactive, &mut visuals.widgets.hovered, &mut visuals.widgets.active]
+            {
+                state.bg_fill = COLORS.line;
+                state.fg_stroke = Stroke::NONE;
+            }
+            let slider = egui::Slider::new(value, range.clone()).show_value(false).trailing_fill(true);
+            ui.add(slider.handle_shape(egui::style::HandleShape::Circle))
+        })
+        .inner;
+    let rect = response.rect;
+    let travel = rect.x_range().shrink(rect.height() / 2.5);
+    let center = pos2(egui::remap_clamp(*value, range, travel.min..=travel.max), rect.center().y);
+    let radius = if response.hovered() || response.has_focus() { 10.0 } else { 9.0 };
+    ui.painter().circle_filled(center, radius, COLORS.accent);
     response
 }
 
-/// The one button on a screen that moves the work forward.
-pub fn primary_button(ui: &mut egui::Ui, icon: &str, label: &str, enabled: bool) -> egui::Response {
-    let colors = palette(ui);
-    let content = (
-        egui::RichText::new(icon).font(icons(ICON_SIZE)).color(colors.on_accent),
-        egui::RichText::new(label).font(semibold(14.0)).color(colors.on_accent),
-    );
-    let button = egui::Button::new(content)
-        .fill(colors.accent)
-        .stroke(Stroke::new(1.0, colors.accent))
-        .min_size(egui::vec2(0.0, 36.0));
-    let response = ui.add_enabled(enabled, button);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
-    response
+/// A one-line text field with a fixed `ending` that is not part of the text.
+pub fn text_field(ui: &mut egui::Ui, text: &mut String, ending: &str, enabled: bool) -> Response {
+    let id = ui.next_auto_id();
+    let focused = ui.memory(|memory| memory.has_focus(id));
+    let outline = if focused { Stroke::new(2.0, COLORS.accent) } else { Stroke::new(1.0, COLORS.field) };
+    let frame = egui::Frame::new()
+        .fill(COLORS.surface)
+        .stroke(outline)
+        .corner_radius(FIELD_RADIUS)
+        .inner_margin(egui::Margin::symmetric(12, 0));
+    let field = egui::TextEdit::singleline(text)
+        .id(id)
+        .suffix(RichText::new(ending).color(COLORS.muted))
+        .font(FontId::proportional(15.0))
+        .frame(frame)
+        .align(egui::Align2::LEFT_CENTER)
+        .min_size(vec2(0.0, FIELD_HEIGHT - 4.0))
+        .desired_width(f32::INFINITY);
+    ui.add_enabled(enabled, field)
 }
 
 #[cfg(test)]
@@ -238,6 +350,18 @@ mod tests {
                 "U+{:X} is missing",
                 icon.chars().next().unwrap() as u32
             );
+        }
+    }
+
+    #[test]
+    fn text_uses_google_sans() {
+        let fonts = fonts();
+
+        for (family, file) in
+            [(FontFamily::Proportional, GOOGLE_SANS), (FontFamily::Name(MEDIUM.into()), GOOGLE_SANS_MEDIUM)]
+        {
+            let first = &fonts.families[&family][0];
+            assert!(fonts.font_data[first].font.as_ref().as_ref() == file, "{family} starts with {first}");
         }
     }
 }

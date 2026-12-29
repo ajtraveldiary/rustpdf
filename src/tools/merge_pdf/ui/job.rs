@@ -6,10 +6,12 @@ use std::thread;
 
 use eframe::egui;
 
-use crate::tools::merge_pdf::{MergeReport, merge_files};
+use crate::tools::merge_pdf::{IfTaken, MergeReport, merge_files};
 
 pub struct Saved {
     pub path: PathBuf,
+    /// How many PDFs went into it.
+    pub file_count: usize,
     pub report: MergeReport,
 }
 
@@ -18,13 +20,13 @@ pub struct MergeJob {
 }
 
 impl MergeJob {
-    pub fn start(ctx: egui::Context, files: Vec<PathBuf>, output: PathBuf) -> Self {
+    pub fn start(ctx: egui::Context, files: Vec<PathBuf>, output: PathBuf, if_taken: IfTaken) -> Self {
         let (sender, answer) = channel();
         thread::spawn(move || {
             // Wakes the window when this thread ends, even if the merge panics.
             let _wake = RepaintOnDrop(ctx);
-            let result = merge_files(&files, &output)
-                .map(|report| Saved { path: output, report })
+            let result = merge_files(&files, &output, if_taken)
+                .map(|report| Saved { path: output, file_count: files.len(), report })
                 .map_err(|error| error.to_string());
             // Sending only fails when the window has been closed, and then nobody is waiting.
             let _ = sender.send(result);

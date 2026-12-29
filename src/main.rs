@@ -3,9 +3,10 @@
 
 use eframe::egui;
 use toolkit::app::ToolkitApp;
+use toolkit::recent::RecentFiles;
 
-const WINDOW_SIZE: [f32; 2] = [1080.0, 720.0];
-const MIN_WINDOW_SIZE: [f32; 2] = [640.0, 460.0];
+const WINDOW_SIZE: [f32; 2] = [1280.0, 800.0];
+const MIN_WINDOW_SIZE: [f32; 2] = [760.0, 540.0];
 
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
@@ -14,5 +15,9 @@ fn main() -> eframe::Result {
             .with_min_inner_size(MIN_WINDOW_SIZE),
         ..Default::default()
     };
-    eframe::run_native("Toolkit", options, Box::new(|cc| Ok(Box::new(ToolkitApp::new(&cc.egui_ctx)))))
+    eframe::run_native(
+        "Toolkit",
+        options,
+        Box::new(|cc| Ok(Box::new(ToolkitApp::new(&cc.egui_ctx, RecentFiles::of_this_user())))),
+    )
 }

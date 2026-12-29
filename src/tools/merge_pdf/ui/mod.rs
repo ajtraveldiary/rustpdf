@@ -1,28 +1,38 @@
-//! The Merge PDF screen: actions on top, the PDFs on a table, the result below.
+//! The Merge PDF screen: the PDFs in a grid, and beside it the selected one and where to save.
 
 mod cells;
 mod grid;
 mod job;
 mod paper;
+mod preview;
+mod save;
 mod viewer;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use eframe::egui::{self, Align2, Key, KeyboardShortcut, Modifiers, Rect, Stroke, StrokeKind, vec2};
+use eframe::egui::{self, Color32, Key, KeyboardShortcut, Modifiers};
 
 use self::grid::{Action, Grid};
-use self::job::{MergeJob, Saved};
+use self::preview::Preview;
+use self::save::{Contents, SavePanel};
 use self::viewer::Viewer;
-use super::files::{FileList, file_name, is_pdf};
+use super::files::{FileList, is_pdf};
 use super::previews::Previews;
-use crate::theme::{self, icon};
+use super::render::OpenProblem;
+use crate::drop_hint;
+use crate::recent::RecentFiles;
+use crate::theme::{self, COLORS, icon};
 use crate::tools::Tool;
 
-const DEFAULT_OUTPUT_NAME: &str = "merged.pdf";
-const MIN_FILES: usize = 2;
-const CARD_WIDTHS: std::ops::RangeInclusive<f32> = 150.0..=320.0;
-const DEFAULT_CARD_WIDTH: f32 = 200.0;
-const MAX_WARNINGS_HEIGHT: f32 = 84.0;
+const CARD_WIDTHS: std::ops::RangeInclusive<f32> = 120.0..=320.0;
+const DEFAULT_CARD_WIDTH: f32 = 150.0;
+const MARGIN: i8 = 24;
+const SIDE_WIDTH: f32 = 320.0;
+const NARROW_SIDE_WIDTH: f32 = 272.0;
+/// Below this width the side panel gets narrower, to leave room for the grid.
+const NARROW_SCREEN: f32 = 860.0;
+/// The slider is left out when the heading has less room than this. Ctrl+scroll still works.
+const SLIDER_NEEDS: f32 = 560.0;
 const ADD_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::O);
 const UNDO_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Z);
 
@@ -31,12 +41,10 @@ pub struct MergePdfTool {
     /// Made when the tool is first shown, because it needs the window.
     previews: Option<Previews>,
     grid: Grid,
+    preview: Preview,
     viewer: Option<Viewer>,
+    save: SavePanel,
     card_width: f32,
-    running: Option<MergeJob>,
-    outcome: Option<Result<Saved, String>>,
-    /// Why Windows could not open or show a file.
-    open_problem: Option<String>,
     /// Added files that were left out because they are not PDFs.
     skipped: usize,
 }
@@ -47,11 +55,10 @@ impl Default for MergePdfTool {
             list: FileList::default(),
             previews: None,
             grid: Grid::default(),
+            preview: Preview::default(),
             viewer: None,
+            save: SavePanel::default(),
             card_width: DEFAULT_CARD_WIDTH,
-            running: None,
-            outcome: None,
-            open_problem: None,
             skipped: 0,
         }
     }
@@ -62,17 +69,33 @@ impl Tool for MergePdfTool {
         "Merge PDF"
     }
 
+    fn description(&self) -> &'static str {
+        "Join PDFs into one"
+    }
+
     fn icon(&self) -> &'static str {
         icon::DOCUMENTS
     }
 
+    fn color(&self) -> Color32 {
+        COLORS.accent
+    }
+
+    fn drop_text(&self, count: usize) -> String {
+        match count {
+            _ if self.save.is_merging() => "Wait for the merge to finish".to_string(),
+            1 => "Drop to add it".to_string(),
+            _ => format!("Drop to add {count} files"),
+        }
+    }
+
+    fn update(&mut self, recent: &mut RecentFiles) {
+        self.save.update(recent);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, window: &eframe::Frame) {
         self.previews.get_or_insert_with(|| Previews::new(ui.ctx())).update(ui.ctx());
-        if let Some(result) = self.running.as_ref().and_then(MergeJob::result) {
-            self.running = None;
-            self.outcome = Some(result);
-        }
-        if self.running.is_none() {
+        if !self.save.is_merging() {
             self.accept_dropped_files(ui);
             // Inside a PDF the list is out of sight, so nothing should change it unseen.
             if self.viewer.is_none() {
@@ -82,7 +105,7 @@ impl Tool for MergePdfTool {
         if !self.look_inside(ui) {
             self.overview(ui, window);
         }
-        paint_drop_hint(ui, self.running.is_some());
+        drop_hint::paint(ui, |count| self.drop_text(count));
     }
 }
 
@@ -95,6 +118,7 @@ impl MergePdfTool {
         let file = self.list.files().iter().find(|file| file.id == viewer.file);
         let open = file.is_some_and(|file| viewer.show(ui, file, previews));
         if !open {
+            self.preview.select(viewer.file, viewer.page);
             self.grid.focus(viewer.file);
             self.viewer = None;
             ui.ctx().request_repaint();
@@ -103,25 +127,70 @@ impl MergePdfTool {
     }
 
     fn overview(&mut self, ui: &mut egui::Ui, window: &eframe::Frame) {
-        let colors = theme::palette(ui);
-        let bar = egui::Frame::new().fill(colors.surface).inner_margin(egui::Margin::symmetric(16, 10));
+        let frame = egui::Frame::new().fill(COLORS.surface);
         let empty = self.list.files().is_empty();
-        if !empty || self.list.can_undo() {
-            egui::Panel::top("merge_actions").frame(bar).show(ui, |ui| self.toolbar(ui, window));
+        if !empty {
+            let width = if ui.available_width() < NARROW_SCREEN { NARROW_SIDE_WIDTH } else { SIDE_WIDTH };
+            egui::Panel::right("merge_side")
+                .exact_size(width)
+                .resizable(false)
+                .frame(frame.inner_margin(20.0))
+                .show(ui, |ui| self.side(ui, window));
         }
-        if !empty || self.skipped > 0 {
-            egui::Panel::bottom("merge_status").frame(bar).show(ui, |ui| self.footer(ui, window));
-        }
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(colors.table)).show(ui, |ui| {
+        egui::Panel::top("merge_heading")
+            .show_separator_line(false)
+            .frame(frame.inner_margin(egui::Margin::symmetric(MARGIN, 18)))
+            .show(ui, |ui| self.heading(ui, window));
+        egui::CentralPanel::default().frame(frame).show(ui, |ui| {
             if empty {
-                self.empty_table(ui, window);
+                self.invitation(ui, window);
             } else {
-                self.table(ui);
+                self.grid(ui);
             }
         });
     }
 
-    fn table(&mut self, ui: &mut egui::Ui) {
+    fn heading(&mut self, ui: &mut egui::Ui, window: &eframe::Frame) {
+        let editable = !self.save.is_merging();
+        let count = self.list.files().len();
+        ui.horizontal(|ui| {
+            ui.set_height(theme::BUTTON_HEIGHT);
+            let room = ui.available_width();
+            ui.heading("Merge PDF");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                if count > 0 {
+                    if theme::button(ui, icon::ADD, "Add PDFs", editable).clicked() {
+                        self.pick_files(window);
+                    }
+                    ui.add_space(8.0);
+                    if theme::icon_button(ui, icon::CLEAR, "Remove all from the list", editable).clicked() {
+                        self.change(FileList::clear);
+                    }
+                    if theme::icon_button(ui, icon::SORT, "Sort by name", editable && count > 1).clicked() {
+                        self.change(FileList::sort_by_name);
+                    }
+                }
+                let can_undo = editable && self.list.can_undo();
+                if (count > 0 || can_undo)
+                    && theme::icon_button(ui, icon::UNDO, "Undo (Ctrl+Z)", can_undo).clicked()
+                {
+                    self.change(FileList::undo);
+                }
+                if count > 0 && room > SLIDER_NEEDS {
+                    ui.add_space(8.0);
+                    theme::slider(ui, &mut self.card_width, CARD_WIDTHS)
+                        .on_hover_text("Page size (Ctrl+scroll)");
+                }
+            });
+        });
+        if self.skipped > 0 {
+            let files = if self.skipped == 1 { "1 file" } else { &format!("{} files", self.skipped) };
+            ui.colored_label(COLORS.warning, format!("Left out {files}: only PDFs can be merged."));
+        }
+    }
+
+    fn grid(&mut self, ui: &mut egui::Ui) {
         let Some(previews) = &mut self.previews else {
             return;
         };
@@ -129,151 +198,87 @@ impl MergePdfTool {
             let zoom = ui.input(|input| input.zoom_delta());
             self.card_width = (self.card_width * zoom).clamp(*CARD_WIDTHS.start(), *CARD_WIDTHS.end());
         }
-        let editable = self.running.is_none();
-        match self.grid.show(ui, self.list.files(), previews, self.card_width, editable) {
-            Some(Action::Look(file)) => self.viewer = Some(Viewer::new(file)),
-            Some(Action::ShowInFolder(path)) => self.note_open_problem(&path, opener::reveal(&path)),
+        let editable = !self.save.is_merging();
+        let selected = self.preview.selected();
+        match self.grid.show(ui, self.list.files(), previews, self.card_width, selected, editable) {
+            Some(Action::Select { file, page }) => {
+                self.preview.select(file, page);
+                ui.ctx().request_repaint();
+            }
+            Some(Action::Look { file, page }) => self.viewer = Some(Viewer::new(file, page)),
+            Some(Action::ShowInFolder(path)) => self.save.note_open_problem(&path, opener::reveal(&path)),
             Some(Action::Move { file, to }) => self.change(|list| list.move_to(file, to)),
             Some(Action::Remove(file)) => self.change(|list| list.remove(file)),
             None => {}
         }
     }
 
-    fn empty_table(&mut self, ui: &mut egui::Ui, window: &eframe::Frame) {
-        let colors = theme::palette(ui);
+    /// The selected PDF on top, and saving at the bottom.
+    fn side(&mut self, ui: &mut egui::Ui, window: &eframe::Frame) {
+        let contents = self.contents();
+        egui::Panel::bottom("merge_save")
+            .frame(egui::Frame::new().inner_margin(egui::Margin { top: 16, ..Default::default() }))
+            .show(ui, |ui| self.save.show(ui, window, self.list.files(), &contents));
+        let frame = egui::Frame::new().inner_margin(egui::Margin { bottom: 16, ..Default::default() });
+        egui::CentralPanel::default().frame(frame).show(ui, |ui| {
+            let Some(previews) = &mut self.previews else {
+                return;
+            };
+            if let Some((file, page)) = self.preview.show(ui, self.list.files(), previews) {
+                self.viewer = Some(Viewer::new(file, page));
+            }
+        });
+    }
+
+    fn invitation(&mut self, ui: &mut egui::Ui, window: &eframe::Frame) {
         ui.vertical_centered(|ui| {
-            ui.add_space((ui.available_height() * 0.5 - 170.0).max(16.0));
-            let (area, _) = ui.allocate_exact_size(vec2(150.0, 150.0), egui::Sense::hover());
-            paper::paint_stack(ui.painter(), area.shrink2(vec2(22.0, 4.0)), None, 2, colors);
-            ui.add_space(20.0);
-            ui.label(egui::RichText::new("Drop PDFs here").font(theme::semibold(22.0)));
-            ui.weak("Drag them into order by their pages, then merge. Text stays selectable.");
-            ui.add_space(12.0);
-            if theme::primary_button(ui, icon::ADD, "Add PDFs", true).clicked() {
+            ui.add_space((ui.available_height() * 0.5 - 150.0).max(16.0));
+            ui.label(egui::RichText::new(icon::DOCUMENTS).font(theme::icons(56.0)).color(COLORS.accent));
+            ui.add_space(16.0);
+            ui.label(egui::RichText::new("Drop PDFs here").size(22.0));
+            ui.weak("Drag them into order, then merge. Text stays selectable.");
+            ui.add_space(16.0);
+            if theme::primary_button(ui, "Add PDFs", 0.0, true).clicked() {
                 self.pick_files(window);
             }
         });
     }
 
-    fn toolbar(&mut self, ui: &mut egui::Ui, window: &eframe::Frame) {
-        let editable = self.running.is_none();
-        let count = self.list.files().len();
-        ui.horizontal(|ui| {
-            if count > 0 && theme::button(ui, icon::ADD, "Add PDFs", editable).clicked() {
-                self.pick_files(window);
-            }
-            if count > 0 && theme::button(ui, icon::SORT, "Sort by name", editable && count > 1).clicked() {
-                self.change(FileList::sort_by_name);
-            }
-            let undo = theme::icon_button(ui, icon::UNDO, "Undo (Ctrl+Z)", editable && self.list.can_undo());
-            if undo.clicked() {
-                self.change(FileList::undo);
-            }
-            if count > 0
-                && theme::icon_button(ui, icon::CLEAR, "Remove all from the list", editable).clicked()
-            {
-                self.change(FileList::clear);
-            }
-            if count > 0 {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let slider = egui::Slider::new(&mut self.card_width, CARD_WIDTHS).show_value(false);
-                    ui.add(slider).on_hover_text("Page size on the table (Ctrl+scroll)");
-                });
-            }
-        });
-    }
-
-    fn footer(&mut self, ui: &mut egui::Ui, window: &eframe::Frame) {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(false), |ui| {
-            ui.set_height(36.0);
-            let ready = self.running.is_none() && self.list.files().len() >= MIN_FILES;
-            if theme::primary_button(ui, icon::DOCUMENTS, "Merge PDFs", ready).clicked()
-                && let Some(output) = self.ask_where_to_save(window)
-            {
-                self.start_merge(ui.ctx().clone(), output);
-            }
-            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| self.status(ui));
-        });
-        if let Some(problem) = &self.open_problem {
-            ui.colored_label(theme::palette(ui).danger, problem);
-        }
-        if let Some(Ok(saved)) = &self.outcome
-            && !saved.report.warnings.is_empty()
-        {
-            egui::ScrollArea::vertical().max_height(MAX_WARNINGS_HEIGHT).show(ui, |ui| {
-                for warning in &saved.report.warnings {
-                    ui.colored_label(theme::palette(ui).warning, warning);
-                }
-            });
-        }
-    }
-
-    fn status(&mut self, ui: &mut egui::Ui) {
-        let colors = theme::palette(ui);
-        if self.running.is_some() {
-            ui.spinner();
-            ui.label("Merging…");
-            return;
-        }
-        if self.skipped > 0 {
-            let files = if self.skipped == 1 { "1 file" } else { &format!("{} files", self.skipped) };
-            ui.colored_label(colors.warning, format!("Left out {files}: only PDFs can be merged."));
-            return;
-        }
-        let (path, opened) = match &self.outcome {
-            None => {
-                ui.label(self.summary());
-                return;
-            }
-            Some(Err(message)) => {
-                ui.colored_label(colors.danger, egui::RichText::new(icon::WARNING).font(theme::icons(16.0)));
-                ui.add(egui::Label::new(message).wrap());
-                return;
-            }
-            Some(Ok(saved)) => match show_saved(ui, saved) {
-                Some(opened) => (saved.path.clone(), opened),
-                None => return,
-            },
-        };
-        self.note_open_problem(&path, opened);
-    }
-
-    fn summary(&mut self) -> String {
+    fn contents(&mut self) -> Contents {
         let files = self.list.files();
-        if files.len() < MIN_FILES {
-            return "Add at least two PDFs to merge.".to_string();
-        }
         let Some(previews) = &mut self.previews else {
-            return String::new();
+            return Contents { pages: None, unopened: 0 };
         };
         let counts: Vec<_> = files.iter().filter_map(|file| previews.page_count(file)).collect();
         let unopened = counts.iter().filter(|count| count.is_err()).count();
-        if unopened > 0 {
-            return format!("{} PDFs, {unopened} can't be opened", files.len());
-        }
-        if counts.len() < files.len() {
-            return format!("{} PDFs", files.len());
-        }
-        let pages = counts.into_iter().flatten().sum();
-        format!("{} PDFs, {}", files.len(), page_count_text(pages))
+        let all_read = counts.len() == files.len() && unopened == 0;
+        Contents { pages: all_read.then(|| counts.into_iter().flatten().sum()), unopened }
     }
 
     fn shortcuts(&mut self, ui: &egui::Ui, window: &eframe::Frame) {
         if ui.input_mut(|input| input.consume_shortcut(&ADD_SHORTCUT)) {
             self.pick_files(window);
         }
-        let shift = ui.input(|input| input.modifiers.shift);
-        if self.list.can_undo() && !shift && ui.input_mut(|input| input.consume_shortcut(&UNDO_SHORTCUT)) {
+        // While a name is being typed, Ctrl+Z belongs to the text.
+        let elsewhere = ui.input(|input| input.modifiers.shift) || ui.ctx().text_edit_focused();
+        if self.list.can_undo() && !elsewhere && ui.input_mut(|input| input.consume_shortcut(&UNDO_SHORTCUT))
+        {
             self.change(FileList::undo);
         }
     }
 
     /// Changes the list. What was said about the previous one no longer applies.
     fn change(&mut self, change: impl FnOnce(&mut FileList)) {
+        let was_empty = self.list.files().is_empty();
+        let place = self.preview.selected().and_then(|file| self.list.position(file)).unwrap_or(0);
         change(&mut self.list);
-        self.outcome = None;
-        self.open_problem = None;
+        self.preview.follow(self.list.files(), place);
+        self.save.list_changed();
         self.skipped = 0;
+        let first_folder = self.list.files().first().and_then(|file| file.path.parent());
+        if let Some(folder) = first_folder.filter(|_| was_empty) {
+            self.save.suggest_folder(folder);
+        }
     }
 
     fn accept_dropped_files(&mut self, ui: &egui::Ui) {
@@ -285,7 +290,9 @@ impl MergePdfTool {
     }
 
     fn pick_files(&mut self, window: &eframe::Frame) {
-        if let Some(paths) = pdf_dialog(window).pick_files() {
+        // Belongs to the app window, so it stays in front of it.
+        let dialog = rfd::FileDialog::new().add_filter("PDF", &["pdf"]).set_parent(window);
+        if let Some(paths) = dialog.pick_files() {
             self.add_files(paths);
         }
     }
@@ -295,77 +302,27 @@ impl MergePdfTool {
         self.change(|list| list.add(pdfs));
         self.skipped = others.len();
     }
-
-    fn ask_where_to_save(&self, window: &eframe::Frame) -> Option<PathBuf> {
-        let dialog = pdf_dialog(window).set_file_name(DEFAULT_OUTPUT_NAME);
-        match self.list.files().first().and_then(|file| file.path.parent()) {
-            Some(folder) => dialog.set_directory(folder).save_file(),
-            None => dialog.save_file(),
-        }
-    }
-
-    fn start_merge(&mut self, ctx: egui::Context, output: PathBuf) {
-        let files = self.list.files().iter().map(|file| file.path.clone()).collect();
-        self.running = Some(MergeJob::start(ctx, files, output));
-        self.outcome = None;
-        self.open_problem = None;
-        self.skipped = 0;
-    }
-
-    fn note_open_problem(&mut self, path: &Path, opened: Result<(), opener::OpenError>) {
-        self.open_problem =
-            opened.err().map(|error| format!("Windows could not open {}: {error}", file_name(path)));
-    }
-}
-
-/// Offers what people do next with a merged PDF. Returns how it went if they chose something.
-fn show_saved(ui: &mut egui::Ui, saved: &Saved) -> Option<Result<(), opener::OpenError>> {
-    let colors = theme::palette(ui);
-    ui.colored_label(colors.accent, egui::RichText::new(icon::DONE).font(theme::icons(16.0)));
-    let text = format!("Saved {}, {}", file_name(&saved.path), page_count_text(saved.report.page_count));
-    ui.label(text).on_hover_text(saved.path.display().to_string());
-    if theme::button(ui, icon::OPEN, "Open", true).clicked() {
-        return Some(opener::open(&saved.path));
-    }
-    theme::button(ui, icon::FOLDER, "Show in folder", true).clicked().then(|| opener::reveal(&saved.path))
-}
-
-/// Covers the window with an invitation while files are dragged over it.
-fn paint_drop_hint(ui: &egui::Ui, merging: bool) {
-    let hovering = ui.input(|input| input.raw.hovered_files.len());
-    if hovering == 0 {
-        return;
-    }
-    let colors = theme::palette(ui);
-    let layer = egui::LayerId::new(egui::Order::Foreground, ui.scope_id().with("drop"));
-    let painter = ui.ctx().layer_painter(layer);
-    let area = ui.max_rect().shrink(12.0);
-    painter.rect(
-        area,
-        theme::RADIUS,
-        colors.table.gamma_multiply(0.85),
-        Stroke::new(2.0, colors.accent),
-        StrokeKind::Inside,
-    );
-    let text = match hovering {
-        _ if merging => "Wait for the merge to finish".to_string(),
-        1 => "Drop to add it".to_string(),
-        _ => format!("Drop to add {hovering} files"),
-    };
-    let text = painter.layout_no_wrap(text, theme::semibold(18.0), colors.on_accent);
-    let pill = Rect::from_center_size(area.center(), text.size() + vec2(40.0, 22.0));
-    painter.rect_filled(pill, theme::RADIUS, colors.accent);
-    let corner = Align2::CENTER_CENTER.align_size_within_rect(text.size(), pill).min;
-    painter.galley(corner, text, colors.on_accent);
-}
-
-/// Belongs to the app window, so it stays in front of it.
-fn pdf_dialog(window: &eframe::Frame) -> rfd::FileDialog {
-    rfd::FileDialog::new().add_filter("PDF", &["pdf"]).set_parent(window)
 }
 
 fn page_count_text(count: usize) -> String {
     if count == 1 { "1 page".to_string() } else { format!("{count} pages") }
+}
+
+fn count_text(count: Option<Result<usize, OpenProblem>>) -> String {
+    match count {
+        None => "Reading…".to_string(),
+        Some(Ok(count)) => page_count_text(count),
+        Some(Err(OpenProblem::Locked)) => "Locked".to_string(),
+        Some(Err(OpenProblem::Unreadable)) => "Damaged or missing".to_string(),
+    }
+}
+
+/// The icon and words for a PDF without pages to show.
+fn problem_text(problem: OpenProblem) -> (&'static str, &'static str) {
+    match problem {
+        OpenProblem::Locked => (icon::LOCK, "Needs a password"),
+        OpenProblem::Unreadable => (icon::WARNING, "Can't be opened"),
+    }
 }
 
 #[cfg(test)]

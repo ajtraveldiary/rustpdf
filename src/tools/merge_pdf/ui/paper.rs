@@ -1,78 +1,77 @@
-//! Paints pages as sheets of paper lying on the table.
+//! Paints pages.
 
-use eframe::egui::epaint::Shadow;
+use eframe::egui::epaint::{RectShape, Shadow};
 use eframe::egui::{
     Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, TextureHandle, Vec2, pos2, vec2,
 };
 
-use crate::theme::{self, Palette};
+use crate::theme::{self, COLORS};
+use crate::tools::merge_pdf::files::PdfFile;
+use crate::tools::merge_pdf::previews::{Detail, Picture, Previews};
 
 /// Width over height of an A4 page, used until the real page is known.
-const A4_RATIO: f32 = 0.707;
-const PAPER_RADIUS: f32 = 2.0;
-/// How far each sheet of a stack peeks out from under the one above it.
-const SHEET_STEP: f32 = 4.0;
+pub const A4_RATIO: f32 = 0.707;
 const WHOLE_TEXTURE: Rect = Rect { min: Pos2::ZERO, max: pos2(1.0, 1.0) };
 
-/// How many sheets show under the first page: a hint of how thick the document is.
-pub fn sheets_below(page_count: usize) -> u8 {
-    match page_count {
-        0 | 1 => 0,
-        2..=9 => 1,
-        _ => 2,
+/// Paints a tile that a page fills. Pages of another shape keep it, with white around them.
+pub fn paint_tile(painter: &Painter, tile: Rect, page: Option<&TextureHandle>, outline: Stroke) {
+    painter.rect_filled(tile, theme::RADIUS, Color32::WHITE);
+    if let Some(texture) = page {
+        let rect = Rect::from_center_size(tile.center(), fit(ratio(texture), tile.size()));
+        let picture = RectShape::filled(rect, theme::RADIUS, Color32::WHITE);
+        painter.add(picture.with_texture(texture.id(), WHOLE_TEXTURE));
     }
+    painter.rect_stroke(tile, theme::RADIUS, outline, StrokeKind::Outside);
 }
 
-/// Paints a stack standing in the bottom left of `area`. Returns where its top sheet is.
-pub fn paint_stack(
+/// The shadow of a tile that was picked up.
+pub fn paint_shadow(painter: &Painter, tile: Rect) {
+    let shadow = Shadow { offset: [0, 4], blur: 16, spread: 0, color: COLORS.shadow };
+    painter.add(shadow.as_shape(tile, theme::RADIUS));
+}
+
+/// Paints one page as large as fits in `area`, and returns where it is.
+pub fn paint_page(painter: &Painter, area: Rect, align: Align2, page: Option<&TextureHandle>) -> Rect {
+    let rect = align.align_size_within_rect(fit(page.map_or(A4_RATIO, ratio), area.size()), area);
+    paint_tile(painter, rect, page, Stroke::new(1.0, COLORS.line));
+    rect
+}
+
+/// Like [`paint_page`], sharp at any size. Shows the small picture until the large one is ready.
+pub fn paint_sharp_page(
     painter: &Painter,
     area: Rect,
-    page: Option<&TextureHandle>,
-    sheets_below: u8,
-    colors: &Palette,
+    align: Align2,
+    previews: &mut Previews,
+    file: &PdfFile,
+    page: usize,
 ) -> Rect {
-    let overhang = f32::from(sheets_below) * SHEET_STEP;
-    let size = fit(page_ratio(page), area.size() - Vec2::splat(overhang));
-    let top = Rect::from_min_size(area.left_bottom() - vec2(0.0, size.y), size);
-    for step in (1..=sheets_below).rev() {
-        let offset = f32::from(step) * SHEET_STEP;
-        paint_sheet(painter, top.translate(vec2(offset, -offset)), colors);
-    }
-    paint_page(painter, top, page, colors);
-    top
-}
-
-/// Paints one page as large as fits in the middle of `area`.
-pub fn paint_centered(painter: &Painter, area: Rect, page: Option<&TextureHandle>, colors: &Palette) -> Rect {
-    let rect = Rect::from_center_size(area.center(), fit(page_ratio(page), area.size()));
-    paint_page(painter, rect, page, colors);
-    rect
+    let picture = match previews.picture(file, page, Detail::Large) {
+        Picture::Ready(texture) => Some(texture),
+        // The small picture is usually there already, so the page never flashes white.
+        Picture::Loading => match previews.picture(file, page, Detail::Thumbnail) {
+            Picture::Ready(texture) => Some(texture),
+            Picture::Loading | Picture::Failed => None,
+        },
+        Picture::Failed => {
+            let sheet = paint_page(painter, area, align, None);
+            paint_problem(painter, sheet, theme::icon::WARNING, "This page can't be shown");
+            return sheet;
+        }
+    };
+    paint_page(painter, area, align, picture.as_ref())
 }
 
 /// Marks a sheet whose page cannot be shown.
 pub fn paint_problem(painter: &Painter, sheet: Rect, icon: &str, message: &str) {
-    // Paper is white in both themes, so this grey is too.
-    let grey = Color32::from_gray(0x60);
     let center = sheet.center();
-    painter.text(center - vec2(0.0, 14.0), Align2::CENTER_CENTER, icon, theme::icons(24.0), grey);
-    painter.text(center + vec2(0.0, 14.0), Align2::CENTER_CENTER, message, FontId::proportional(12.0), grey);
+    let font = FontId::proportional(12.0);
+    painter.text(center - vec2(0.0, 14.0), Align2::CENTER_CENTER, icon, theme::icons(24.0), COLORS.muted);
+    painter.text(center + vec2(0.0, 14.0), Align2::CENTER_CENTER, message, font, COLORS.muted);
 }
 
-fn paint_page(painter: &Painter, rect: Rect, page: Option<&TextureHandle>, colors: &Palette) {
-    paint_sheet(painter, rect, colors);
-    if let Some(texture) = page {
-        painter.image(texture.id(), rect, WHOLE_TEXTURE, Color32::WHITE);
-    }
-}
-
-fn paint_sheet(painter: &Painter, rect: Rect, colors: &Palette) {
-    let shadow = Shadow { offset: [0, 2], blur: 8, spread: 0, color: colors.shadow };
-    painter.add(shadow.as_shape(rect, PAPER_RADIUS));
-    painter.rect(rect, PAPER_RADIUS, Color32::WHITE, Stroke::new(1.0, colors.line), StrokeKind::Outside);
-}
-
-fn page_ratio(page: Option<&TextureHandle>) -> f32 {
-    page.map_or(A4_RATIO, |texture| texture.resolution_vec2().x / texture.resolution_vec2().y)
+fn ratio(texture: &TextureHandle) -> f32 {
+    texture.resolution_vec2().x / texture.resolution_vec2().y
 }
 
 /// The largest size with the given width-to-height ratio that fits in `space`.

@@ -4,8 +4,8 @@ use eframe::egui::{
     self, Event, FontId, Key, Modifiers, MouseWheelUnit, Rect, Sense, Stroke, StrokeKind, Vec2, vec2,
 };
 
-use super::paper::{paint_centered, paint_problem};
-use crate::theme::{self, icon};
+use super::paper::{paint_page, paint_sharp_page};
+use crate::theme::{self, COLORS, icon};
 use crate::tools::merge_pdf::files::{FileId, PdfFile};
 use crate::tools::merge_pdf::previews::{Detail, Picture, Previews};
 
@@ -16,7 +16,7 @@ const PAGE_MARGIN: f32 = 24.0;
 
 pub struct Viewer {
     pub file: FileId,
-    page: usize,
+    pub page: usize,
     /// Scrolling that has not added up to a whole page yet.
     wheel: f32,
     /// Set when the strip should scroll to the page that was just chosen.
@@ -24,28 +24,27 @@ pub struct Viewer {
 }
 
 impl Viewer {
-    pub fn new(file: FileId) -> Self {
-        Self { file, page: 0, wheel: 0.0, reveal: false }
+    pub fn new(file: FileId, page: usize) -> Self {
+        Self { file, page, wheel: 0.0, reveal: page > 0 }
     }
 
     /// Returns `false` once the user is done looking.
     pub fn show(&mut self, ui: &mut egui::Ui, file: &PdfFile, previews: &mut Previews) -> bool {
         let count = previews.page_count(file).and_then(Result::ok).unwrap_or(1);
-        let colors = theme::palette(ui);
         self.keys(ui, count);
         let mut open = !ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape));
         egui::Panel::top("viewer_bar")
-            .frame(egui::Frame::new().fill(colors.surface).inner_margin(egui::Margin::symmetric(16, 10)))
+            .frame(egui::Frame::new().fill(COLORS.surface).inner_margin(egui::Margin::symmetric(16, 10)))
             .show(ui, |ui| open &= !self.bar(ui, file, count));
         if count > 1 {
             egui::Panel::left("viewer_strip")
                 .exact_size(STRIP_WIDTH)
                 .resizable(false)
-                .frame(egui::Frame::new().fill(colors.surface))
+                .frame(egui::Frame::new().fill(COLORS.surface))
                 .show(ui, |ui| self.strip(ui, file, previews, count));
         }
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(colors.table).inner_margin(PAGE_MARGIN))
+            .frame(egui::Frame::new().fill(COLORS.surface).inner_margin(PAGE_MARGIN))
             .show(ui, |ui| self.large_page(ui, file, previews, count));
         open
     }
@@ -91,7 +90,7 @@ impl Viewer {
                 ui.label(format!("Page {} of {count}", self.page + 1));
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     ui.add_space(8.0);
-                    let name = egui::RichText::new(file.name()).font(theme::semibold(16.0));
+                    let name = egui::RichText::new(file.name()).font(theme::medium(16.0));
                     ui.add(egui::Label::new(name).truncate()).on_hover_text(file.path.display().to_string());
                 });
             });
@@ -127,24 +126,7 @@ impl Viewer {
         if self.page + 1 < count {
             previews.picture(file, self.page + 1, Detail::Large);
         }
-        let colors = theme::palette(ui);
-        match previews.picture(file, self.page, Detail::Large) {
-            Picture::Ready(texture) => {
-                paint_centered(ui.painter(), area, Some(&texture), colors);
-            }
-            Picture::Loading => {
-                // The small picture is usually there already, so the page never flashes white.
-                let small = match previews.picture(file, self.page, Detail::Thumbnail) {
-                    Picture::Ready(texture) => Some(texture),
-                    Picture::Loading | Picture::Failed => None,
-                };
-                paint_centered(ui.painter(), area, small.as_ref(), colors);
-            }
-            Picture::Failed => {
-                let sheet = paint_centered(ui.painter(), area, None, colors);
-                paint_problem(ui.painter(), sheet, icon::WARNING, "This page can't be shown");
-            }
-        }
+        paint_sharp_page(ui.painter(), area, egui::Align2::CENTER_CENTER, previews, file, self.page);
     }
 
     fn turn_with_wheel(&mut self, ui: &egui::Ui, count: usize) {
@@ -175,26 +157,25 @@ fn strip_page(
     page: usize,
     chosen: bool,
 ) -> bool {
-    let colors = theme::palette(ui);
     let response = ui.interact(rect, ui.scope_id().with(page), Sense::click());
     response.widget_info(|| {
         let label = format!("Go to page {}", page + 1);
         egui::WidgetInfo::selected(egui::Role::Button, true, chosen, label)
     });
     if chosen || response.hovered() || response.has_focus() {
-        ui.painter().rect_filled(rect, theme::RADIUS, colors.hover);
+        ui.painter().rect_filled(rect, theme::RADIUS, COLORS.hover);
     }
     if chosen {
-        ui.painter().rect_stroke(rect, theme::RADIUS, Stroke::new(2.0, colors.accent), StrokeKind::Inside);
+        ui.painter().rect_stroke(rect, theme::RADIUS, Stroke::new(2.0, COLORS.accent), StrokeKind::Inside);
     }
     let picture = match previews.picture(file, page, Detail::Thumbnail) {
         Picture::Ready(texture) => Some(texture),
         Picture::Loading | Picture::Failed => None,
     };
     let page_area = Rect::from_min_max(rect.min + vec2(8.0, 8.0), rect.max - vec2(8.0, 24.0));
-    paint_centered(ui.painter(), page_area, picture.as_ref(), colors);
+    paint_page(ui.painter(), page_area, egui::Align2::CENTER_CENTER, picture.as_ref());
     let number_at = rect.center_bottom() - vec2(0.0, 11.0);
-    let color = if chosen { colors.accent } else { colors.muted };
+    let color = if chosen { COLORS.accent } else { COLORS.muted };
     ui.painter().text(number_at, egui::Align2::CENTER_CENTER, page + 1, FontId::proportional(12.0), color);
     response.clicked()
 }

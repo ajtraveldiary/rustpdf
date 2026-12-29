@@ -1,78 +1,120 @@
-//! The window: a rail of tools on the left, the selected one beside it.
+//! The window: Home and the tools in a list on the left, the chosen one beside it.
 
-use eframe::egui::{self, Align2, CornerRadius, FontId, Rect, Sense, vec2};
+use eframe::egui::{self, Align2, Response, Sense, vec2};
 
-use crate::theme;
+use crate::drop_hint;
+use crate::home::Home;
+use crate::recent::RecentFiles;
+use crate::theme::{self, COLORS, icon};
 use crate::tools::{self, Tool};
 
-const RAIL_WIDTH: f32 = 92.0;
-const RAIL_ITEM_HEIGHT: f32 = 64.0;
+const SIDEBAR_WIDTH: f32 = 216.0;
+/// Only icons are left of the sidebar when the window is narrow.
+const NARROW_SIDEBAR_WIDTH: f32 = 68.0;
+const NARROW_WINDOW: f32 = 1000.0;
+const ITEM_HEIGHT: f32 = 44.0;
+const ITEM_PADDING: f32 = 14.0;
+/// The tool that gets files dropped on Home. Merge PDF is the only one that takes files so far.
+const DROP_TOOL: usize = 0;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Screen {
+    Home,
+    /// The position of a tool in the list.
+    Tool(usize),
+}
 
 pub struct ToolkitApp {
     tools: Vec<Box<dyn Tool>>,
-    selected: usize,
+    screen: Screen,
+    home: Home,
+    recent: RecentFiles,
 }
 
 impl ToolkitApp {
-    pub fn new(ctx: &egui::Context) -> Self {
+    pub fn new(ctx: &egui::Context, recent: RecentFiles) -> Self {
         theme::install(ctx);
-        Self { tools: tools::all(), selected: 0 }
+        Self { tools: tools::all(), screen: Screen::Home, home: Home::default(), recent }
     }
 
-    fn rail(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(8.0);
-        for (index, tool) in self.tools.iter().enumerate() {
-            if rail_item(ui, tool.as_ref(), index == self.selected).clicked() {
-                self.selected = index;
+    fn sidebar(&mut self, ui: &mut egui::Ui, narrow: bool) {
+        ui.spacing_mut().item_spacing.y = 4.0;
+        ui.add_space(12.0);
+        if !narrow {
+            ui.horizontal(|ui| {
+                ui.add_space(ITEM_PADDING);
+                ui.label(egui::RichText::new("Toolkit").size(22.0).color(COLORS.muted));
+            });
+            ui.add_space(12.0);
+        }
+        let home = (Screen::Home, icon::HOME, "Home");
+        let tools = self.tools.iter().enumerate();
+        let tools = tools.map(|(index, tool)| (Screen::Tool(index), tool.icon(), tool.name()));
+        for (screen, icon, name) in std::iter::once(home).chain(tools) {
+            if sidebar_item(ui, icon, name, screen == self.screen, narrow).clicked() {
+                self.screen = screen;
             }
+        }
+    }
+
+    fn home(&mut self, ui: &mut egui::Ui) {
+        if let Some(tool) = self.home.show(ui, &self.tools, &mut self.recent) {
+            self.screen = Screen::Tool(tool);
+        }
+        if let Some(tool) = self.tools.get(DROP_TOOL) {
+            drop_hint::paint(ui, |count| tool.drop_text(count));
         }
     }
 }
 
 impl eframe::App for ToolkitApp {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
-        let surface = theme::palette(ui).surface;
-        egui::Panel::left("tools")
-            .exact_size(RAIL_WIDTH)
+        for tool in &mut self.tools {
+            tool.update(&mut self.recent);
+        }
+        if self.screen == Screen::Home && ui.input(|input| !input.raw.dropped_files.is_empty()) {
+            self.screen = Screen::Tool(DROP_TOOL);
+        }
+        let narrow = ui.available_width() < NARROW_WINDOW;
+        egui::Panel::left("sidebar")
+            .exact_size(if narrow { NARROW_SIDEBAR_WIDTH } else { SIDEBAR_WIDTH })
             .resizable(false)
-            .frame(egui::Frame::new().fill(surface).inner_margin(6.0))
-            .show(ui, |ui| self.rail(ui));
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(surface)).show(ui, |ui| {
-            if let Some(tool) = self.tools.get_mut(self.selected) {
-                tool.ui(ui, frame);
-            }
-        });
+            .frame(egui::Frame::new().fill(COLORS.surface).inner_margin(12.0))
+            .show(ui, |ui| self.sidebar(ui, narrow));
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(COLORS.surface)).show(
+            ui,
+            |ui| match self.screen {
+                Screen::Home => self.home(ui),
+                Screen::Tool(index) => {
+                    if let Some(tool) = self.tools.get_mut(index) {
+                        tool.ui(ui, frame);
+                    }
+                }
+            },
+        );
     }
 }
 
-fn rail_item(ui: &mut egui::Ui, tool: &dyn Tool, selected: bool) -> egui::Response {
-    let colors = theme::palette(ui);
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(ui.available_width(), RAIL_ITEM_HEIGHT), Sense::click());
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, tool.name()));
+fn sidebar_item(ui: &mut egui::Ui, icon: &str, name: &str, selected: bool, narrow: bool) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ITEM_HEIGHT), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, name));
     let painter = ui.painter();
-    if selected || response.hovered() || response.has_focus() {
-        painter.rect_filled(rect, CornerRadius::same(theme::RADIUS), colors.hover);
-    }
+    let round = rect.height() / 2.0;
     if selected {
-        let mark = Rect::from_center_size(rect.left_center() + vec2(1.5, 0.0), vec2(3.0, 20.0));
-        painter.rect_filled(mark, 1.5, colors.accent);
+        painter.rect_filled(rect, round, COLORS.tint);
+    } else if response.hovered() {
+        painter.rect_filled(rect, round, COLORS.hover);
     }
-    let icon_color = if selected { colors.accent } else { colors.muted };
-    let center = rect.center();
-    painter.text(
-        center - vec2(0.0, 11.0),
-        Align2::CENTER_CENTER,
-        tool.icon(),
-        theme::icons(20.0),
-        icon_color,
-    );
-    painter.text(
-        center + vec2(0.0, 15.0),
-        Align2::CENTER_CENTER,
-        tool.name(),
-        FontId::proportional(12.0),
-        colors.ink,
-    );
+    if response.has_focus() {
+        painter.rect_stroke(rect, round, (2.0, COLORS.accent), egui::StrokeKind::Inside);
+    }
+    let color = if selected { COLORS.accent_hover } else { COLORS.ink };
+    let icon_at = rect.left_center() + vec2(ITEM_PADDING + 8.0, 0.0);
+    painter.text(icon_at, Align2::CENTER_CENTER, icon, theme::icons(16.0), color);
+    if narrow {
+        return response.on_hover_text(name);
+    }
+    let name_at = icon_at + vec2(24.0, 0.0);
+    painter.text(name_at, Align2::LEFT_CENTER, name, theme::medium(14.0), color);
     response
 }

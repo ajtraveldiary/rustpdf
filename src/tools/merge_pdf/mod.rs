@@ -9,10 +9,11 @@ mod links;
 mod merge;
 mod objects;
 mod outlines;
+mod output;
 mod previews;
 mod render;
 mod source;
 mod ui;
 
-pub use merge::{MergeError, MergeReport, merge_files};
+pub use merge::{IfTaken, MergeError, MergeReport, merge_files};
 pub use ui::MergePdfTool;
