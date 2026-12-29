@@ -1,5 +1,7 @@
 //! The window: Home and the tools in a list on the left, the chosen one beside it.
 
+use std::path::Path;
+
 use eframe::egui::{self, Align2, Response, Sense, vec2};
 
 use crate::drop_hint;
@@ -14,8 +16,6 @@ const NARROW_SIDEBAR_WIDTH: f32 = 68.0;
 const NARROW_WINDOW: f32 = 1000.0;
 const ITEM_HEIGHT: f32 = 44.0;
 const ITEM_PADDING: f32 = 14.0;
-/// The tool that gets files dropped on Home. Merge PDF is the only one that takes files so far.
-const DROP_TOOL: usize = 0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Screen {
@@ -61,9 +61,16 @@ impl ToolkitApp {
         if let Some(tool) = self.home.show(ui, &self.tools, &mut self.recent) {
             self.screen = Screen::Tool(tool);
         }
-        if let Some(tool) = self.tools.get(DROP_TOOL) {
+        let hovered = ui.input(|input| input.raw.hovered_files.iter().find_map(|file| file.path.clone()));
+        if let Some(tool) = self.tools.get(self.tool_for(hovered.as_deref())) {
             drop_hint::paint(ui, |count| tool.drop_text(count));
         }
+    }
+
+    /// The tool that gets a file dropped on Home: the first that can open it, or else the first of all,
+    /// which then says why it can't.
+    fn tool_for(&self, path: Option<&Path>) -> usize {
+        path.and_then(|path| self.tools.iter().position(|tool| tool.accepts(path))).unwrap_or(0)
     }
 }
 
@@ -72,8 +79,9 @@ impl eframe::App for ToolkitApp {
         for tool in &mut self.tools {
             tool.update(&mut self.recent);
         }
-        if self.screen == Screen::Home && ui.input(|input| !input.raw.dropped_files.is_empty()) {
-            self.screen = Screen::Tool(DROP_TOOL);
+        let dropped = ui.input(|input| input.raw.dropped_files.first().map(|file| file.path().to_path_buf()));
+        if let Some(path) = dropped.filter(|_| self.screen == Screen::Home) {
+            self.screen = Screen::Tool(self.tool_for(Some(&path)));
         }
         let narrow = ui.available_width() < NARROW_WINDOW;
         egui::Panel::left("sidebar")

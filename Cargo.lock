@@ -1890,6 +1890,8 @@ dependencies = [
  "num-traits",
  "png",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -1993,6 +1995,12 @@ dependencies = [
  "getrandom",
  "libc",
 ]
+
+[[package]]
+name = "jpeg-encoder"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a0370574b86f7eca156b9f298392b5e69a23f8c86f3f865add60bbc2e79467a6"
 
 [[package]]
 name = "js-sys"
@@ -3829,8 +3837,11 @@ dependencies = [
  "eframe",
  "egui_kittest",
  "hayro",
+ "image",
+ "jpeg-encoder",
  "lopdf",
  "opener",
+ "rayon",
  "rfd",
  "tempfile",
  "thiserror 2.0.27",

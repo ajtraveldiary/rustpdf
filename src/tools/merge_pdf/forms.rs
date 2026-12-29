@@ -4,7 +4,8 @@ use std::collections::{HashMap, HashSet};
 
 use lopdf::{Dictionary, Document, Object, ObjectId, decode_text_string, dictionary, text_string};
 
-use super::objects::{array_entry, dict_entry, entry};
+use crate::pdf::form_fields::{field_tree, is_signed};
+use crate::pdf::objects::{array_entry, dict_entry, entry};
 
 type FontRenames = HashMap<Vec<u8>, Vec<u8>>;
 
@@ -38,7 +39,7 @@ impl FormMerger {
         }
         if tree.iter().any(|id| is_signed(doc, *id)) {
             self.has_signature = true;
-            warnings.push(format!("{file}: its digital signature is no longer valid in the merged file."));
+            warnings.push(format!("{file}: its digital signature is no longer valid in the new file."));
         }
         self.needs_appearances |=
             entry(doc, &form, b"NeedAppearances").is_some_and(|value| value.as_bool().unwrap_or(false));
@@ -136,28 +137,6 @@ fn apply_form_defaults(doc: &mut Document, form: &Dictionary, fields: &[Object])
             }
         }
     }
-}
-
-/// Every field and sub-field, each listed once.
-fn field_tree(doc: &Document, fields: &[Object]) -> Vec<ObjectId> {
-    let mut found = Vec::new();
-    let mut visited = HashSet::new();
-    let mut pending = fields.to_vec();
-    while let Some(field) = pending.pop() {
-        if let Ok(id) = field.as_reference()
-            && visited.insert(id)
-            && let Ok(dict) = doc.get_dictionary(id)
-        {
-            pending.extend(array_entry(doc, dict, b"Kids"));
-            found.push(id);
-        }
-    }
-    found
-}
-
-/// Only a signature field has a dictionary as its value.
-fn is_signed(doc: &Document, field: ObjectId) -> bool {
-    doc.get_dictionary(field).is_ok_and(|field| dict_entry(doc, field, b"V").is_some())
 }
 
 fn rename_fonts(doc: &mut Document, field: ObjectId, renames: &FontRenames) {

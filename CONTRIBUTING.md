@@ -1,0 +1,118 @@
+# Contributing
+
+How to build, change and test Toolkit. For what the app does, see the [README](README.md).
+
+## Setup
+
+You need Windows and the current stable Rust, installed with [rustup](https://rustup.rs). Clippy and rustfmt
+come with it.
+
+```powershell
+cargo run
+```
+
+The first build takes several minutes, because dependencies are optimized even in debug builds. Later builds
+reuse them, so avoid `cargo clean`.
+
+## Making a change
+
+Work in small steps, and use the cheapest check that can catch the mistake:
+
+| When | Run |
+|---|---|
+| After each logical edit | `cargo check --all-targets` |
+| After changing behaviour | `cargo test <part of a test name>` |
+| To see it in the app | `cargo run` |
+| Before committing | All the checks below |
+
+- Fix the first compiler error first. Later ones are often caused by it.
+- When changing a type or signature used in many places, finish the whole edit before checking.
+- Don't add `.clone()` or `.unwrap()` only to quiet the compiler. `.unwrap()` is fine in tests.
+
+To check on every save, install [Bacon](https://dystroy.org/bacon/) with `cargo install --locked bacon` and run
+`bacon` in this folder. This is optional.
+
+### Before committing
+
+All three must pass:
+
+```powershell
+cargo fmt --check
+```
+
+```powershell
+cargo clippy --all-targets -- -D warnings
+```
+
+```powershell
+cargo test
+```
+
+`cargo fmt` without `--check` fixes the formatting.
+
+### Commits
+
+Use [Conventional Commits](https://www.conventionalcommits.org), such as `feat: show a close mark on every PDF`.
+Common types are `feat`, `fix`, `refactor`, `docs`, `test`, `perf` and `chore`. Use the body to say why, when the
+subject doesn't make it clear.
+
+## Where things are
+
+| Path | What it holds |
+|---|---|
+| `src/main.rs` | Opens the window |
+| `src/app.rs` | The window: the list on the left and the chosen screen |
+| `src/home.rs` | Home |
+| `src/recent.rs` | The list of files made lately |
+| `src/theme.rs` | Shared colours, fonts, icons and buttons |
+| `src/tools/mod.rs` | The `Tool` trait and the list of tools |
+| `src/tools/<tool>/` | One tool: its words and choices in `mod.rs`, its work in the other files |
+| `src/pdf/` | What tools share for reading, changing, drawing and saving PDFs. Needs no window |
+| `src/screen/join.rs` | The screen for tools that join files into one PDF |
+| `src/screen/pages.rs` | The screen for tools that work on the pages of one PDF |
+| `src/screen/` | The parts of those screens: the grid, previews, saving, undo |
+| `tests/merge_pdf.rs`, `page_tools.rs`, `pictures.rs`, `compress.rs`, `ocr.rs` | Tests that make real files |
+| `tests/merge_pdf_ui.rs`, `tools_ui.rs` | Tests that use the whole app without opening a window |
+| `tests/common/` | Builds small PDFs, and drives the window |
+
+Most files start with a `//!` line that says what they are for.
+
+## Rules the code follows
+
+- **The originals are never changed**, and an existing file is only replaced when the user asks for it.
+- **Pages are copied, never redrawn.** Page pictures are for the screen, for PDF to images and for reading text.
+- **Nothing from a page that was left out stays in the file.** `src/pdf/prune.rs` removes it,
+  and `trim.rs` next to it takes the pictures and fonts of other pages off the pages that stay.
+- **Tell the user what a tool can't keep.** Add a warning, or list it under "Not kept" in the README.
+- **The window never waits.** Slow work runs on another thread; see `job.rs` and `previews.rs` in
+  `src/screen/`. Long work counts its steps in a `Progress`, which also stops it when the user cancels.
+- **The app works offline.**
+
+## Tests
+
+Test new behaviour at the lowest level that shows it:
+
+- **Logic inside one file:** a `#[cfg(test)]` module in that file.
+- **What ends up in the file:** the test file of that tool, such as `tests/compress.rs`.
+- **What the user sees and does:** `tests/tools_ui.rs`, or `tests/merge_pdf_ui.rs` for Merge PDF.
+
+Name a test after the behaviour, such as `a_file_is_never_replaced_without_asking`. For a bug, first write a test
+that fails because of it. Build PDFs with `TestPdf` and write files only to a `TempDir`.
+
+## Adding a tool
+
+1. Create a folder such as `src/tools/rotate_pdf/`. Keep the work itself in its own file, apart from the screen,
+   so it can be tested without a window.
+2. In its `mod.rs`, describe the tool with one of the two shared screens: implement `JoinTask` from
+   `src/screen/join.rs` if it joins files, or `PageTask` from `src/screen/pages.rs` if it works on one PDF.
+   `src/tools/organize_pdf/mod.rs` is a short example. A tool that fits neither can implement `Tool` itself.
+3. In `src/tools/mod.rs`, add `pub mod rotate_pdf;` and one line to the list in `all()`.
+4. Describe the tool in the [README](README.md).
+
+## Release build
+
+```powershell
+cargo build --release
+```
+
+This makes `target/release/toolkit.exe`, which you can copy anywhere. Judge speed with this build, not a debug one.

@@ -2,10 +2,11 @@
 
 use std::path::{Path, PathBuf};
 
-use eframe::egui::{self, Align2, FontId, Rect, Response, Sense, Stroke, StrokeKind, vec2};
+use eframe::egui::{self, Align2, Color32, FontId, Rect, Response, Sense, Stroke, StrokeKind, vec2};
 
+use crate::pdf::render::{is_pdf, is_picture};
 use crate::recent::{RecentFile, RecentFiles};
-use crate::theme::{self, COLORS, icon};
+use crate::theme::{self, COLORS, icon, tool_color};
 use crate::tools::Tool;
 
 const MARGIN: egui::Margin = egui::Margin::symmetric(40, 32);
@@ -163,7 +164,8 @@ fn paint_row(ui: &egui::Ui, rect: Rect, file: &RecentFile, name: &str, response:
     }
     painter.hline(rect.x_range(), rect.top(), Stroke::new(1.0, COLORS.line));
     let middle = rect.left_center();
-    painter.text(middle + vec2(8.0, 0.0), Align2::LEFT_CENTER, icon::PDF, theme::icons(20.0), COLORS.danger);
+    let (icon, color) = file_icon(&file.path);
+    painter.text(middle + vec2(8.0, 0.0), Align2::LEFT_CENTER, icon, theme::icons(20.0), color);
     let small = FontId::proportional(13.0);
     let age_at = rect.right_center() - vec2(AGE_WIDTH, 0.0);
     painter.text(age_at, Align2::LEFT_CENTER, file.age(), small.clone(), COLORS.muted);
@@ -178,4 +180,15 @@ fn paint_row(ui: &egui::Ui, rect: Rect, file: &RecentFile, name: &str, response:
     let name = theme::one_line(ui, name, theme::medium(14.0), COLORS.ink, name_right - name_left - 12.0);
     let corner = egui::pos2(name_left, rect.center().y - name.size().y / 2.0);
     painter.galley(corner, name, COLORS.ink);
+}
+
+/// Told by its name, because looking at the disk could make the window wait.
+fn file_icon(path: &Path) -> (&'static str, Color32) {
+    if is_pdf(path) {
+        (icon::PDF, COLORS.danger)
+    } else if is_picture(path) {
+        (icon::PICTURES, tool_color::GREEN)
+    } else {
+        (icon::FOLDER, tool_color::YELLOW)
+    }
 }

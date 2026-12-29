@@ -45,9 +45,18 @@ pub mod icon {
     pub const CLEAR: &str = "\u{E74D}";
     pub const HOME: &str = "\u{E80F}";
     pub const PDF: &str = "\u{EA90}";
-    pub const ALL: [&str; 17] = [
+    pub const TURN: &str = "\u{E7AD}";
+    pub const FEWER: &str = "\u{E738}";
+    pub const CUT: &str = "\u{E8C6}";
+    pub const PAGES: &str = "\u{E8A9}";
+    pub const PICTURES: &str = "\u{E8B9}";
+    pub const CAMERA: &str = "\u{E722}";
+    pub const SHRINK: &str = "\u{E73F}";
+    pub const UNLOCK: &str = "\u{E785}";
+    pub const SCAN: &str = "\u{E8FE}";
+    pub const ALL: [&str; 26] = [
         HOME, PDF, LOOK, CLEAR, ADD, CLOSE, PREVIOUS, NEXT, BACK, LOCK, WARNING, DONE, UNDO, SORT, FOLDER,
-        OPEN, DOCUMENTS,
+        OPEN, DOCUMENTS, TURN, FEWER, CUT, PAGES, PICTURES, CAMERA, SHRINK, UNLOCK, SCAN,
     ];
 }
 
@@ -88,6 +97,20 @@ pub const COLORS: Palette = Palette {
     danger: Color32::from_rgb(0xD9, 0x30, 0x25),
     shadow: Color32::from_rgba_premultiplied(15, 16, 17, 64),
 };
+
+/// One colour per tool, so that they are easy to tell apart on Home.
+pub mod tool_color {
+    use super::Color32;
+
+    pub const BLUE: Color32 = Color32::from_rgb(0x1A, 0x73, 0xE8);
+    pub const RED: Color32 = Color32::from_rgb(0xD9, 0x30, 0x25);
+    pub const PURPLE: Color32 = Color32::from_rgb(0x93, 0x34, 0xE6);
+    pub const GREEN: Color32 = Color32::from_rgb(0x18, 0x80, 0x38);
+    pub const ORANGE: Color32 = Color32::from_rgb(0xE8, 0x71, 0x0A);
+    pub const TEAL: Color32 = Color32::from_rgb(0x12, 0x9E, 0xAF);
+    pub const YELLOW: Color32 = Color32::from_rgb(0xE3, 0x9B, 0x00);
+    pub const PINK: Color32 = Color32::from_rgb(0xD0, 0x1B, 0x84);
+}
 
 pub fn medium(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(MEDIUM.into()))
@@ -300,6 +323,53 @@ fn rounded<'a>(
     response
 }
 
+/// One of several choices, of which one is selected. `detail` says in small text what it means.
+pub fn choice(ui: &mut egui::Ui, selected: bool, title: &str, detail: &str, enabled: bool) -> Response {
+    let padding = vec2(12.0, 10.0);
+    let width = ui.available_width();
+    let color = if enabled { COLORS.ink } else { COLORS.muted };
+    let title_text = ui.painter().layout_no_wrap(title.to_string(), medium(14.0), color);
+    let text_width = width - 2.0 * padding.x - 26.0;
+    let font = FontId::proportional(12.0);
+    let detail_text = ui.painter().layout(detail.to_string(), font, COLORS.muted, text_width);
+    let has_detail = !detail.is_empty();
+    let below = if has_detail { detail_text.size().y + 2.0 } else { 0.0 };
+    let size = vec2(width, title_text.size().y + below + 2.0 * padding.y);
+    let sense = if enabled { CLICK_OR_KEYS } else { Sense::hover() };
+    let (rect, response) = ui.allocate_exact_size(size, sense);
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, enabled, selected, title));
+    let painter = ui.painter();
+    let fill = match (selected, response.hovered() && enabled) {
+        (true, _) => COLORS.tint,
+        (false, true) => COLORS.hover,
+        (false, false) => COLORS.surface,
+    };
+    let outline = if selected || response.has_focus() { COLORS.accent } else { COLORS.line };
+    let line_width = if response.has_focus() { 2.0 } else { 1.0 };
+    painter.rect(rect, RADIUS, fill, Stroke::new(line_width, outline), egui::StrokeKind::Inside);
+    let title_height = title_text.size().y;
+    let dot = rect.left_top() + padding + vec2(8.0, title_height / 2.0);
+    painter.circle_stroke(dot, 7.0, Stroke::new(2.0, if selected { COLORS.accent } else { COLORS.field }));
+    if selected {
+        painter.circle_filled(dot, 3.5, COLORS.accent);
+    }
+    let text_at = rect.left_top() + padding + vec2(26.0, 0.0);
+    painter.galley(text_at, title_text, color);
+    if has_detail {
+        painter.galley(text_at + vec2(0.0, title_height + 2.0), detail_text, COLORS.muted);
+    }
+    response
+}
+
+/// The usual one has an outline that is hard to see on white.
+pub fn checkbox(ui: &mut egui::Ui, checked: &mut bool, label: &str, enabled: bool) -> Response {
+    ui.scope(|ui| {
+        ui.visuals_mut().widgets.inactive.bg_stroke = Stroke::new(1.5, COLORS.muted);
+        ui.add_enabled(enabled, egui::Checkbox::new(checked, label))
+    })
+    .inner
+}
+
 /// A slider with a round blue handle.
 pub fn slider(ui: &mut egui::Ui, value: &mut f32, range: std::ops::RangeInclusive<f32>) -> Response {
     let response = ui
@@ -328,6 +398,22 @@ pub fn slider(ui: &mut egui::Ui, value: &mut f32, range: std::ops::RangeInclusiv
 
 /// A one-line text field with a fixed `ending` that is not part of the text.
 pub fn text_field(ui: &mut egui::Ui, text: &mut String, ending: &str, enabled: bool) -> Response {
+    let ending = RichText::new(ending).color(COLORS.muted);
+    field(ui, enabled, egui::TextEdit::singleline(text).suffix(ending))
+}
+
+/// A text field that shows dots instead of the text, unless it is `readable`.
+pub fn password_field(ui: &mut egui::Ui, text: &mut String, readable: bool, enabled: bool) -> Response {
+    let response = field(ui, enabled, egui::TextEdit::singleline(text).password(!readable));
+    // Otherwise Ctrl+Z could bring back a password that was cleared.
+    if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), response.id) {
+        state.clear_undoer();
+        state.store(ui.ctx(), response.id);
+    }
+    response
+}
+
+fn field(ui: &mut egui::Ui, enabled: bool, field: egui::TextEdit<'_>) -> Response {
     let id = ui.next_auto_id();
     let focused = ui.memory(|memory| memory.has_focus(id));
     let outline = if focused { Stroke::new(2.0, COLORS.accent) } else { Stroke::new(1.0, COLORS.field) };
@@ -336,9 +422,8 @@ pub fn text_field(ui: &mut egui::Ui, text: &mut String, ending: &str, enabled: b
         .stroke(outline)
         .corner_radius(FIELD_RADIUS)
         .inner_margin(egui::Margin::symmetric(12, 0));
-    let field = egui::TextEdit::singleline(text)
+    let field = field
         .id(id)
-        .suffix(RichText::new(ending).color(COLORS.muted))
         .font(FontId::proportional(15.0))
         .frame(frame)
         .align(egui::Align2::LEFT_CENTER)

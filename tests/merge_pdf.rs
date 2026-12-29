@@ -3,10 +3,11 @@ mod common;
 use std::fs;
 use std::path::PathBuf;
 
-use common::{TestPdf, array_at, destination_page, dict_at, page_dict, page_text, resolve};
+use common::{TestPdf, array_at, destination_page, dict_at, encrypted, page_dict, page_text, resolve};
 use lopdf::{Dictionary, Document, Object, Stream, dictionary};
 use tempfile::TempDir;
-use toolkit::tools::merge_pdf::{IfTaken, MergeError, MergeReport, merge_files};
+use toolkit::pdf::{IfTaken, PdfError};
+use toolkit::tools::merge_pdf::{MergeReport, merge_files};
 
 struct Workspace {
     dir: TempDir,
@@ -412,25 +413,9 @@ fn names_the_file_that_cannot_be_read() {
 
     let error = merge_files(&[good, bad], &ws.output(), IfTaken::Refuse).unwrap_err();
 
-    assert!(matches!(error, MergeError::Unreadable { .. }), "{error:?}");
+    assert!(matches!(error, PdfError::Unreadable { .. }), "{error:?}");
     assert!(error.to_string().contains("bad.pdf"));
     assert!(!ws.output().exists());
-}
-
-fn encrypted(user_password: &str) -> TestPdf {
-    let mut pdf = TestPdf::with_pages(&["Secret"]);
-    let id = Object::string_literal("0123456789abcdef");
-    pdf.doc.trailer.set("ID", vec![id.clone(), id]);
-    let state = lopdf::EncryptionState::try_from(lopdf::EncryptionVersion::V2 {
-        document: &pdf.doc,
-        owner_password: "owner",
-        user_password,
-        key_length: 128,
-        permissions: lopdf::Permissions::PRINTABLE,
-    })
-    .unwrap();
-    pdf.doc.encrypt(&state).unwrap();
-    pdf
 }
 
 #[test]
@@ -441,7 +426,7 @@ fn names_the_file_that_needs_a_password() {
 
     let error = merge_files(&[good, locked], &ws.output(), IfTaken::Refuse).unwrap_err();
 
-    assert!(matches!(error, MergeError::PasswordRequired { .. }), "{error:?}");
+    assert!(matches!(error, PdfError::PasswordRequired { .. }), "{error:?}");
     assert!(error.to_string().contains("locked.pdf"));
 }
 
@@ -467,7 +452,7 @@ fn an_existing_file_is_only_replaced_on_request() {
 
     let inputs = [a, b];
     let error = merge_files(&inputs, &ws.output(), IfTaken::Refuse).unwrap_err();
-    assert!(matches!(error, MergeError::NameTaken { .. }), "{error}");
+    assert!(matches!(error, PdfError::NameTaken { .. }), "{error}");
     assert_eq!(fs::read(ws.output()).unwrap(), b"mine");
 
     merge_files(&inputs, &ws.output(), IfTaken::Replace).unwrap();
@@ -483,7 +468,7 @@ fn refuses_to_write_over_one_of_the_inputs() {
 
     let error = merge_files(&[a.clone(), b], &a, IfTaken::Replace).unwrap_err();
 
-    assert!(matches!(error, MergeError::OutputIsInput { .. }), "{error:?}");
+    assert!(matches!(error, PdfError::OutputIsInput { .. }), "{error:?}");
     assert_eq!(fs::read(&a).unwrap(), before);
 }
 
@@ -492,7 +477,7 @@ fn needs_at_least_two_files() {
     let ws = Workspace::new();
     let a = ws.save("a.pdf", TestPdf::with_pages(&["A"]));
 
-    assert!(matches!(merge_files(&[a], &ws.output(), IfTaken::Refuse), Err(MergeError::TooFewFiles)));
+    assert!(matches!(merge_files(&[a], &ws.output(), IfTaken::Refuse), Err(PdfError::TooFewFiles)));
 }
 
 #[test]

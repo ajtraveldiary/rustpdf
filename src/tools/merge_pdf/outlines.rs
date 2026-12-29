@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use lopdf::{Dictionary, Document, Object, ObjectId, dictionary, text_string};
 
-use super::objects::{dict_entry, entry};
+use crate::pdf::objects::{dict_entry, entry};
 
 pub struct OutlineMerger {
     root: ObjectId,

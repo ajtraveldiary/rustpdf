@@ -88,3 +88,20 @@ pub fn destination_page(doc: &Document, destination: &Object) -> u32 {
     let target = resolve(doc, destination).as_array().unwrap()[0].as_reference().unwrap();
     doc.get_pages().into_iter().find(|(_, id)| *id == target).expect("destination is a page").0
 }
+
+/// A PDF with one page and restrictions, which opens with `user_password`.
+pub fn encrypted(user_password: &str) -> TestPdf {
+    let mut pdf = TestPdf::with_pages(&["Secret"]);
+    let id = Object::string_literal("0123456789abcdef");
+    pdf.doc.trailer.set("ID", vec![id.clone(), id]);
+    let state = lopdf::EncryptionState::try_from(lopdf::EncryptionVersion::V2 {
+        document: &pdf.doc,
+        owner_password: "owner",
+        user_password,
+        key_length: 128,
+        permissions: lopdf::Permissions::PRINTABLE,
+    })
+    .unwrap();
+    pdf.doc.encrypt(&state).unwrap();
+    pdf
+}

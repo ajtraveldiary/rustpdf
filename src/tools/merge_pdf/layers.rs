@@ -2,7 +2,7 @@
 
 use lopdf::{Dictionary, Document, Object, dictionary};
 
-use super::objects::{array_entry, dict_entry};
+use crate::pdf::objects::{array_entry, dict_entry};
 
 /// Default-view lists that can simply be joined.
 const JOINED_KEYS: [&[u8]; 4] = [b"Order", b"Locked", b"RBGroups", b"AS"];

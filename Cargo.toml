@@ -8,8 +8,11 @@ publish = false
 [dependencies]
 eframe = "0.38.1"
 hayro = "0.10.0"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+jpeg-encoder = "0.7.1"
 lopdf = "0.48.0"
 opener = { version = "0.9.0", features = ["reveal"] }
+rayon = "1.12.0"
 rfd = "0.18.0"
 tempfile = "3.27.0"
 thiserror = "2.0.27"
