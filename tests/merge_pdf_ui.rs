@@ -263,6 +263,42 @@ fn the_keyboard_keeps_its_place() {
 }
 
 #[test]
+fn every_card_has_a_close_mark() {
+    let dir = TempDir::new().unwrap();
+    let mut app = app_with_three_pdfs(&dir);
+    let mark = |name: &str| format!("Remove {name} from the list");
+    // The mouse has not been near the cards yet.
+    assert!(["a.pdf", "b.pdf", "c.pdf"].iter().all(|name| has_button(&app, &mark(name))));
+
+    let at = app.get_by_label(&mark("b.pdf")).rect().center();
+    app.hover_at(at);
+    app.step();
+    app.drag_at(at);
+    app.drop_at(at);
+    app.run_steps(4);
+
+    assert_eq!(cards(&app), ["1. a.pdf, 1 page", "2. c.pdf, 3 pages"]);
+    assert!(dir.path().join("b.pdf").exists());
+}
+
+#[test]
+fn arrow_keys_go_from_card_to_card() {
+    let dir = TempDir::new().unwrap();
+    let mut app = app_with_three_pdfs(&dir);
+
+    for name in ["a.pdf, ", "b.pdf, ", "c.pdf, "] {
+        app.key_press(Key::ArrowRight);
+        app.run_steps(4);
+        assert!(app.get_by_label_contains(name).is_focused(), "{name}");
+    }
+    for name in ["b.pdf, ", "a.pdf, "] {
+        app.key_press(Key::ArrowLeft);
+        app.run_steps(4);
+        assert!(app.get_by_label_contains(name).is_focused(), "back to {name}");
+    }
+}
+
+#[test]
 fn undo_leaves_the_list_alone_when_it_should() {
     let dir = TempDir::new().unwrap();
     let mut app = app_with_three_pdfs(&dir);

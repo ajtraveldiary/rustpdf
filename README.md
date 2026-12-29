@@ -17,6 +17,7 @@ Each PDF is shown as its first page, with its name and page count below. They ar
 - **Skim it:** move the mouse across a page to leaf through that PDF.
 - **Select it:** click a page to see it larger on the right. The arrows there go through all PDFs in order.
 - **Look inside:** double-click a page, then turn pages with the arrow keys or the mouse wheel. Esc goes back.
+- **Remove:** click the × on a page. The file itself stays where it is, and Undo brings it back to the list.
 - **More:** right-click a page for Move to start, Move to end, Show in folder and Remove.
 
 The merged PDF is saved in the folder of the first PDF you added, unless you choose another. If that name is

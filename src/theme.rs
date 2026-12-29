@@ -10,7 +10,7 @@ use eframe::egui::style::WidgetVisuals;
 use eframe::egui::text::{LayoutJob, TextWrapping};
 use eframe::egui::{
     self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Galley, IntoAtoms, Response,
-    RichText, Stroke, Theme, Vec2, pos2, vec2,
+    RichText, Sense, Stroke, Theme, Vec2, pos2, vec2,
 };
 
 pub const RADIUS: u8 = 8;
@@ -193,25 +193,36 @@ pub fn one_line(ui: &egui::Ui, text: &str, font: FontId, color: Color32, width: 
     ui.painter().layout_job(job)
 }
 
-/// The colours of a rounded button: at rest, under the pointer, and pressed or focused.
+const CLICK_OR_KEYS: Sense = Sense::CLICK.union(Sense::FOCUSABLE);
+
+/// How a rounded button behaves, and its colours at rest, under the pointer, and pressed or focused.
 struct Look {
     fills: [Color32; 3],
     outline: Color32,
     focus: Color32,
+    sense: Sense,
 }
 
 const FILLED: Look = Look {
     fills: [COLORS.accent, COLORS.accent_hover, COLORS.accent_pressed],
     outline: Color32::TRANSPARENT,
     focus: COLORS.ink,
+    sense: CLICK_OR_KEYS,
 };
-const OUTLINED: Look =
-    Look { fills: [COLORS.surface, COLORS.hover, COLORS.tint], outline: COLORS.line, focus: COLORS.accent };
+const OUTLINED: Look = Look {
+    fills: [COLORS.surface, COLORS.hover, COLORS.tint],
+    outline: COLORS.line,
+    focus: COLORS.accent,
+    sense: CLICK_OR_KEYS,
+};
 const BARE: Look = Look {
     fills: [Color32::TRANSPARENT, COLORS.hover, COLORS.tint],
     outline: Color32::TRANSPARENT,
     focus: COLORS.accent,
+    sense: CLICK_OR_KEYS,
 };
+/// Tab and the arrow keys pass over it.
+const FLOATING: Look = Look { sense: Sense::CLICK, ..OUTLINED };
 
 /// The one button on a screen that moves the work forward. A `width` of zero fits the text.
 pub fn primary_button(ui: &mut egui::Ui, label: &str, width: f32, enabled: bool) -> Response {
@@ -249,10 +260,11 @@ pub fn icon_button(ui: &mut egui::Ui, icon: &str, label: &str, enabled: bool) ->
     rounded(ui, text, label, &BARE, Vec2::splat(ICON_BUTTON_SIZE), 0.0, enabled).on_hover_text(label)
 }
 
-/// A small icon button that stays readable on top of a page.
+/// A small icon button that stays readable on top of a page. It is for the mouse only, so what it does
+/// needs a key as well.
 pub fn floating_button(ui: &mut egui::Ui, icon: &str, label: &str, enabled: bool) -> Response {
     let text = RichText::new(icon).font(icons(11.0)).color(COLORS.ink);
-    rounded(ui, text, label, &OUTLINED, Vec2::splat(SMALL_BUTTON_SIZE), 0.0, enabled).on_hover_text(label)
+    rounded(ui, text, label, &FLOATING, Vec2::splat(SMALL_BUTTON_SIZE), 0.0, enabled).on_hover_text(label)
 }
 
 fn rounded<'a>(
@@ -264,10 +276,12 @@ fn rounded<'a>(
     padding: f32,
     enabled: bool,
 ) -> Response {
-    let button = egui::Button::new(content).min_size(size);
+    let button = egui::Button::new(content).min_size(size).sense(look.sense);
     let response = ui
         .scope(|ui| {
             ui.spacing_mut().button_padding = vec2(padding, 0.0);
+            // Otherwise a small button is stretched to the usual height.
+            ui.spacing_mut().interact_size.y = size.y;
             let widgets = &mut ui.visuals_mut().widgets;
             let states: [(&mut WidgetVisuals, Color32); 3] = [
                 (&mut widgets.inactive, look.outline),

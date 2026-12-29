@@ -167,7 +167,7 @@ impl Grid {
         };
         paint_document(ui.painter(), page_tile(rect), previews, file, skimmed.unwrap_or(0), outline);
         paint_caption(ui, rect, file, count, skimmed);
-        if pointed_at { remove_button(ui, rect, file, table.editable).or(action) } else { action }
+        remove_button(ui, rect, file, table.editable).or(action)
     }
 
     /// Clicks, drags and keys that are meant for one card.
@@ -314,15 +314,15 @@ fn card_menu(response: &egui::Response, table: &Table, file: &PdfFile, index: us
     action
 }
 
-/// A way to take a PDF off the list, on the card under the pointer.
+/// Takes a PDF off the list, as Delete does.
 fn remove_button(ui: &mut egui::Ui, card: Rect, file: &PdfFile, editable: bool) -> Option<Action> {
     let rect = Rect::from_min_size(card.right_top() + vec2(-34.0, 6.0), Vec2::splat(28.0));
     let place = egui::UiBuilder::new()
         .id_salt((file.id, "remove"))
         .max_rect(rect)
         .layout(egui::Layout::top_down(egui::Align::Center));
-    let button = ui
-        .scope_builder(place, |ui| theme::floating_button(ui, icon::CLOSE, "Remove from the list", editable));
+    let label = format!("Remove {} from the list", file.name());
+    let button = ui.scope_builder(place, |ui| theme::floating_button(ui, icon::CLOSE, &label, editable));
     button.inner.clicked().then_some(Action::Remove(file.id))
 }
 
