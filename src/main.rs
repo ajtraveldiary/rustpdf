@@ -5,12 +5,15 @@ use eframe::egui;
 use toolkit::app::ToolkitApp;
 use toolkit::recent::RecentFiles;
 
+const ICON: &[u8] = include_bytes!("../assets/icon/icon.png");
 const WINDOW_SIZE: [f32; 2] = [1280.0, 800.0];
 const MIN_WINDOW_SIZE: [f32; 2] = [760.0, 540.0];
 
 fn main() -> eframe::Result {
+    let icon = eframe::icon_data::from_png_bytes(ICON).expect("the icon is a PNG");
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
+            .with_icon(icon)
             .with_inner_size(WINDOW_SIZE)
             .with_min_inner_size(MIN_WINDOW_SIZE),
         ..Default::default()

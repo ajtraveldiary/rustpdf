@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <!-- The same with fewer and larger parts, for 32 pixels and less -->
+  <path d="M1 4a1 1 0 0 1 1-1h3v6H1z" fill="#D93025"/>
+  <path d="M11 3h3a1 1 0 0 1 1 1v5h-4z" fill="#188038"/>
+  <path d="M5 1a1 1 0 0 1 1-1h3l2 2v7H5z" fill="#FBBC04"/>
+  <rect x="0" y="7" width="16" height="9" rx="1.5" fill="#1A73E8"/>
+  <path d="M0 10V8.500a1.500 1.500 0 0 1 1.500-1.500h13a1.500 1.500 0 0 1 1.500 1.500V10z" fill="#174EA6"/>
+  <rect x="6" y="9" width="4" height="3" rx=".5" fill="#fff"/>
+</svg>

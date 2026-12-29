@@ -61,6 +61,8 @@ subject doesn't make it clear.
 | Path | What it holds |
 |---|---|
 | `src/main.rs` | Opens the window |
+| `build.rs` | Puts the icon in the program file |
+| `assets/icon/` | The icon. `icon.png` and `icon.ico` are drawn from `icon.svg`, and from `icon-small.svg` for 32 pixels and less |
 | `src/app.rs` | The window: the list on the left and the chosen screen |
 | `src/home.rs` | Home |
 | `src/recent.rs` | The list of files made lately |

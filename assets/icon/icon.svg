@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Pages standing in a toolbox -->
+  <g transform="rotate(-9 74 150)">
+    <rect x="36" y="42" width="80" height="140" rx="10" fill="#D93025"/>
+    <path d="M53 70h17M53 90h17" stroke="#fff" stroke-width="9" stroke-linecap="round"/>
+  </g>
+  <g transform="rotate(9 182 150)">
+    <rect x="140" y="42" width="80" height="140" rx="10" fill="#188038"/>
+    <path d="M186 70h17M186 90h17" stroke="#fff" stroke-width="9" stroke-linecap="round"/>
+  </g>
+  <path d="M90 14h52l32 32v130H80V24a10 10 0 0 1 10-10z" fill="#FBBC04"/>
+  <path d="M142 14l32 32h-24a8 8 0 0 1-8-8z" fill="#E37400"/>
+  <path d="M100 66h54M100 88h54" stroke="#fff" stroke-width="10" stroke-linecap="round"/>
+  <rect x="14" y="116" width="228" height="126" rx="22" fill="#1A73E8"/>
+  <path d="M14 162v-24a22 22 0 0 1 22-22h184a22 22 0 0 1 22 22v24z" fill="#174EA6"/>
+  <rect x="104" y="142" width="48" height="42" rx="10" fill="#fff"/>
+</svg>
