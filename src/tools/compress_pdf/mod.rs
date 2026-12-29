@@ -70,7 +70,6 @@ impl PageTask for Compress {
                 summary: format!("{after}, was {before}"),
                 note: Some(format!("{after} instead of {before}, {saved}% smaller.")),
                 warnings: report.warnings,
-                ..Done::default()
             })
         })
     }

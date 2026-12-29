@@ -38,8 +38,6 @@ pub enum PdfError {
     NameTaken { file: String },
     #[error("Could not save {}: {source}", path.display())]
     Save { path: PathBuf, source: io::Error },
-    #[error("{0}")]
-    TextRecognition(String),
     /// The user stopped it, so there is nothing to tell them.
     #[error("Stopped.")]
     Cancelled,

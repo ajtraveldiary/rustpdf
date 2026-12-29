@@ -52,8 +52,6 @@ pub trait PageTask: Default + 'static {
     fn opened(&mut self) {}
     /// Something was saved.
     fn saved(&mut self) {}
-    /// Draws what the user has to know before anything else, under the name of the tool.
-    fn notice(&mut self, _ui: &mut egui::Ui) {}
     /// Draws the choices the tool offers. Returns whether one was changed.
     fn options(&mut self, ui: &mut egui::Ui, pages: &mut Pages, enabled: bool) -> bool;
     fn plan(&self, pages: &Pages) -> Plan;
@@ -389,7 +387,6 @@ impl<T: PageTask> PageScreen<T> {
                 }
             });
         });
-        self.task.notice(ui);
         if let Some(problem) = self.drop_problem {
             ui.colored_label(COLORS.warning, problem);
         }

@@ -53,10 +53,9 @@ pub mod icon {
     pub const CAMERA: &str = "\u{E722}";
     pub const SHRINK: &str = "\u{E73F}";
     pub const UNLOCK: &str = "\u{E785}";
-    pub const SCAN: &str = "\u{E8FE}";
-    pub const ALL: [&str; 26] = [
+    pub const ALL: [&str; 25] = [
         HOME, PDF, LOOK, CLEAR, ADD, CLOSE, PREVIOUS, NEXT, BACK, LOCK, WARNING, DONE, UNDO, SORT, FOLDER,
-        OPEN, DOCUMENTS, TURN, FEWER, CUT, PAGES, PICTURES, CAMERA, SHRINK, UNLOCK, SCAN,
+        OPEN, DOCUMENTS, TURN, FEWER, CUT, PAGES, PICTURES, CAMERA, SHRINK, UNLOCK,
     ];
 }
 
@@ -109,7 +108,6 @@ pub mod tool_color {
     pub const ORANGE: Color32 = Color32::from_rgb(0xE8, 0x71, 0x0A);
     pub const TEAL: Color32 = Color32::from_rgb(0x12, 0x9E, 0xAF);
     pub const YELLOW: Color32 = Color32::from_rgb(0xE3, 0x9B, 0x00);
-    pub const PINK: Color32 = Color32::from_rgb(0xD0, 0x1B, 0x84);
 }
 
 pub fn medium(size: f32) -> FontId {

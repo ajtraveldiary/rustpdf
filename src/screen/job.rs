@@ -17,8 +17,6 @@ pub struct Done {
     pub summary: String,
     /// Something good to know, such as how much smaller it is.
     pub note: Option<String>,
-    /// Text that was found, for tools that read it. The user can copy it.
-    pub text: Option<String>,
     /// Things the user should know about that did not stop the work.
     pub warnings: Vec<String>,
 }

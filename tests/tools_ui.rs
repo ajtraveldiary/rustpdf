@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 
 use common::{TestPdf, encrypted, page_dict, page_text};
 use eframe::egui::accesskit::Role;
-use eframe::egui::{Key, Modifiers, OutputCommand};
+use eframe::egui::{Key, Modifiers};
 use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 use image::{Rgb, RgbImage};
 use lopdf::{Dictionary, Document, Object, Stream};
 use tempfile::TempDir;
@@ -208,29 +208,6 @@ fn a_pdf_that_can_not_get_smaller_is_not_saved_again() {
     assert!(!dir.path().join("tight compressed.pdf").exists());
 }
 
-fn needs_something(app: &Harness<'_, ToolkitApp>) -> bool {
-    has_button(app, "Download Tesseract")
-}
-
-fn can_start(app: &Harness<'_, ToolkitApp>) -> bool {
-    !app.get_by_role_and_label(Role::Button, "Make searchable").accesskit_node().is_disabled()
-}
-
-#[test]
-fn searchable_scans_says_what_is_missing_or_gets_to_work() {
-    let dir = TempDir::new().unwrap();
-    let mut app = open_report("Searchable scans", &dir);
-
-    wait_until(&mut app, |app| needs_something(app) || can_start(app));
-    let is_ready = can_start(&app);
-
-    assert!(has_button(&app, "Make searchable"));
-    let engine = toolkit::tools::ocr_pdf::Engine::find();
-    let knows = |language| engine.as_ref().is_some_and(|engine| engine.knows(language));
-    use toolkit::tools::ocr_pdf::Language::{English, Malayalam};
-    assert_eq!(is_ready, knows(English) && knows(Malayalam));
-}
-
 #[test]
 fn a_password_can_not_be_brought_back_with_undo() {
     let dir = TempDir::new().unwrap();
@@ -269,32 +246,4 @@ fn another_pdf_starts_without_the_pages_typed_before() {
     wait_until(&mut app, |app| has_button(app, "5. Page 5"));
 
     assert!(app.query_by_label_contains("pages 1 to").is_none());
-}
-
-#[test]
-fn the_text_of_a_scan_can_be_copied() {
-    use toolkit::tools::ocr_pdf::Language::{English, Malayalam};
-    let engine = toolkit::tools::ocr_pdf::Engine::find();
-    if !engine.is_some_and(|engine| engine.knows(English) && engine.knows(Malayalam)) {
-        eprintln!("skipped: Tesseract with Malayalam is not installed");
-        return;
-    }
-    let dir = TempDir::new().unwrap();
-    let mut app = open_report("Searchable scans", &dir);
-    wait_until(&mut app, can_start);
-
-    save(&mut app, "Make searchable");
-
-    assert!(!has_button(&app, "Show in folder"));
-    app.get_by_role_and_label(Role::Button, "Copy text").click();
-    let mut copied = String::new();
-    for _ in 0..4 {
-        app.step();
-        for command in &app.output().platform_output.commands {
-            if let OutputCommand::CopyText(text) = command {
-                copied.clone_from(text);
-            }
-        }
-    }
-    assert!(copied.contains("Three"), "{copied:?}");
 }

@@ -1,7 +1,6 @@
 pub mod compress_pdf;
 pub mod images_to_pdf;
 pub mod merge_pdf;
-pub mod ocr_pdf;
 pub mod organize_pdf;
 pub mod pdf_to_images;
 pub mod split_pdf;
@@ -41,7 +40,6 @@ pub fn all() -> Vec<Box<dyn Tool>> {
         Box::new(compress_pdf::CompressPdfTool::default()),
         Box::new(images_to_pdf::ImagesToPdfTool::default()),
         Box::new(pdf_to_images::PdfToImagesTool::default()),
-        Box::new(ocr_pdf::OcrPdfTool::default()),
         Box::new(unlock_pdf::UnlockPdfTool::default()),
     ]
 }

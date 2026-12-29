@@ -37,8 +37,6 @@ pub struct SavePanel {
     outcome: Option<Result<Saved, String>>,
     /// Why Windows could not open or show a file.
     open_problem: Option<String>,
-    /// Whether the text that was found is on the clipboard.
-    copied: bool,
 }
 
 impl SavePanel {
@@ -71,7 +69,6 @@ impl SavePanel {
     pub fn work_changed(&mut self) {
         self.outcome = None;
         self.open_problem = None;
-        self.copied = false;
         self.taken = None;
     }
 
@@ -196,22 +193,12 @@ impl SavePanel {
         .inner
     }
 
-    fn copy_text(&mut self, ctx: &egui::Context) {
-        if let Some(Ok(saved)) = &self.outcome
-            && let Some(text) = &saved.done.text
-        {
-            ctx.copy_text(text.clone());
-            self.copied = true;
-        }
-    }
-
     /// Offers what people do next with a new file.
     fn saved(&mut self, ui: &mut egui::Ui) {
         let Some(Ok(saved)) = &self.outcome else {
             return;
         };
         let path = saved.path.clone();
-        let has_text = saved.done.text.as_ref().map(|text| !text.is_empty());
         ui.horizontal(|ui| {
             ui.colored_label(COLORS.success, egui::RichText::new(icon::DONE).font(theme::icons(18.0)));
             let text = format!("Saved {}", file_name(&path));
@@ -231,12 +218,7 @@ impl SavePanel {
         ui.add_space(4.0);
         let size = egui::vec2(ui.available_width(), theme::FIELD_HEIGHT);
         ui.allocate_ui_with_layout(size, egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if let Some(has_text) = has_text {
-                let label = if self.copied { "Copied" } else { "Copy text" };
-                if theme::button(ui, "", label, has_text).clicked() {
-                    self.copy_text(ui.ctx());
-                }
-            } else if theme::button(ui, "", "Show in folder", true).clicked() {
+            if theme::button(ui, "", "Show in folder", true).clicked() {
                 self.note_open_problem(&path, opener::reveal(&path));
             }
             if theme::primary_button(ui, "Open", ui.available_width(), true).clicked() {
@@ -272,60 +254,4 @@ fn show_progress(ui: &mut egui::Ui, job: &Job, busy: &str) {
 /// Belongs to the app window, so it stays in front of it.
 fn pick_folder(window: &eframe::Frame, current: &Path) -> Option<PathBuf> {
     rfd::FileDialog::new().set_directory(current).set_parent(window).pick_folder()
-}
-
-#[cfg(test)]
-mod tests {
-    use eframe::egui::OutputCommand;
-    use eframe::egui::accesskit::Role;
-    use egui_kittest::Harness;
-    use egui_kittest::kittest::{NodeT, Queryable};
-
-    use super::super::job::Done;
-    use super::*;
-
-    fn after_saving(text: Option<&str>) -> Harness<'static, SavePanel> {
-        let done = Done { text: text.map(str::to_string), ..Done::default() };
-        let saved = Saved { path: PathBuf::from("scan.pdf"), done };
-        let panel = SavePanel { outcome: Some(Ok(saved)), ..SavePanel::default() };
-        let show = |ui: &mut egui::Ui, panel: &mut SavePanel| {
-            theme::install(ui.ctx());
-            panel.saved(ui);
-        };
-        Harness::new_ui_state(show, panel)
-    }
-
-    #[test]
-    fn text_that_was_read_can_be_copied() {
-        let mut window = after_saving(Some("വാടക കരാർ\nRent"));
-        assert!(window.query_by_role_and_label(Role::Button, "Show in folder").is_none());
-
-        window.get_by_role_and_label(Role::Button, "Copy text").click();
-        let mut copied = Vec::new();
-        for _ in 0..4 {
-            window.step();
-            copied.extend(window.output().platform_output.commands.clone());
-        }
-
-        let is_copy = |command: &OutputCommand| matches!(command, OutputCommand::CopyText(text) if text == "വാടക കരാർ\nRent");
-        assert!(copied.iter().any(is_copy), "{copied:?}");
-        assert!(window.query_by_role_and_label(Role::Button, "Copied").is_some());
-    }
-
-    #[test]
-    fn there_is_nothing_to_copy_from_blank_pages() {
-        let window = after_saving(Some(""));
-
-        let button = window.get_by_role_and_label(Role::Button, "Copy text");
-
-        assert!(button.accesskit_node().is_disabled());
-    }
-
-    #[test]
-    fn other_tools_show_the_folder_instead() {
-        let window = after_saving(None);
-
-        assert!(window.query_by_role_and_label(Role::Button, "Show in folder").is_some());
-        assert!(window.query_by_role_and_label(Role::Button, "Copy text").is_none());
-    }
 }

@@ -15,7 +15,6 @@ Home lists the tools and the last eight files you made. That list is kept only o
 | [Compress PDF](#compress-pdf) | Makes a PDF smaller |
 | [Images to PDF](#images-to-pdf) | Puts photos and scans on pages |
 | [PDF to images](#pdf-to-images) | Saves pages as PNG or JPG |
-| [Searchable scans](#searchable-scans) | Reads the text in scans, so it can be found and copied |
 | [Remove password](#remove-password) | Saves an unlocked copy, if you know the password |
 
 Every tool saves a new file and never changes the original. The new file goes in the folder of the original, unless
@@ -105,16 +104,6 @@ and are turned the way they were taken. What the camera stored beside the photo,
 
 Saves all pages, or the ones you pick. One page becomes one file, and several go in a new folder. PNG is exact, JPG is
 smaller. Images have 150 dots per inch, or 300 with Extra sharp. Very large pages get fewer, and you are told.
-
-### Searchable scans
-
-Adds invisible text over scanned pages, in English and Malayalam. The scans look the same. Pages that already have
-text are skipped. When it is done, Copy text puts everything it read on the clipboard. Malayalam is stored the way keyboards type it today, so a search finds it. Like any text recognition it makes mistakes, mostly on blurred or crooked scans.
-
-This needs [Tesseract](https://github.com/tesseract-ocr/tesseract/releases), a free program that also works offline. If it
-is missing, the screen says so, and Download Tesseract gets the installer with your browser. Windows may warn that
-the installer is not signed. In it, tick Malayalam under Additional language data and keep the suggested folder.
-The other tools work without it.
 
 ### Remove password
 

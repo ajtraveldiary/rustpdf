@@ -71,7 +71,7 @@ subject doesn't make it clear.
 | `src/screen/join.rs` | The screen for tools that join files into one PDF |
 | `src/screen/pages.rs` | The screen for tools that work on the pages of one PDF |
 | `src/screen/` | The parts of those screens: the grid, previews, saving, undo |
-| `tests/merge_pdf.rs`, `page_tools.rs`, `pictures.rs`, `compress.rs`, `ocr.rs` | Tests that make real files |
+| `tests/merge_pdf.rs`, `page_tools.rs`, `pictures.rs`, `compress.rs` | Tests that make real files |
 | `tests/merge_pdf_ui.rs`, `tools_ui.rs` | Tests that use the whole app without opening a window |
 | `tests/common/` | Builds small PDFs, and drives the window |
 
@@ -80,7 +80,7 @@ Most files start with a `//!` line that says what they are for.
 ## Rules the code follows
 
 - **The originals are never changed**, and an existing file is only replaced when the user asks for it.
-- **Pages are copied, never redrawn.** Page pictures are for the screen, for PDF to images and for reading text.
+- **Pages are copied, never redrawn.** Page pictures are for the screen and for PDF to images.
 - **Nothing from a page that was left out stays in the file.** `src/pdf/prune.rs` removes it,
   and `trim.rs` next to it takes the pictures and fonts of other pages off the pages that stay.
 - **Tell the user what a tool can't keep.** Add a warning, or list it under "Not kept" in the README.
