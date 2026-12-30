@@ -3,6 +3,7 @@
 //! The look follows Google Workspace: white, grey lines, and one blue for whatever matters most.
 
 use std::fs;
+use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -368,8 +369,37 @@ pub fn checkbox(ui: &mut egui::Ui, checked: &mut bool, label: &str, enabled: boo
     .inner
 }
 
+/// A whole number with a button on either side to change it.
+pub struct Stepper {
+    pub label: &'static str,
+    /// What the buttons are called.
+    pub less: &'static str,
+    pub more: &'static str,
+    /// How much a button changes the number.
+    pub step: usize,
+    /// How much each pixel of dragging changes it.
+    pub speed: f32,
+}
+
+impl Stepper {
+    pub fn show(&self, ui: &mut egui::Ui, value: &mut usize, range: RangeInclusive<usize>, enabled: bool) {
+        let (least, most) = (*range.start(), *range.end());
+        let label = ui.colored_label(COLORS.muted, self.label);
+        ui.horizontal(|ui| {
+            if icon_button(ui, icon::FEWER, self.less, enabled && *value > least).clicked() {
+                *value = value.saturating_sub(self.step).max(least);
+            }
+            let number = egui::DragValue::new(value).range(range).speed(self.speed);
+            ui.add_enabled(enabled, number).labelled_by(label.id);
+            if icon_button(ui, icon::ADD, self.more, enabled && *value < most).clicked() {
+                *value = value.saturating_add(self.step).min(most);
+            }
+        });
+    }
+}
+
 /// A slider with a round blue handle.
-pub fn slider(ui: &mut egui::Ui, value: &mut f32, range: std::ops::RangeInclusive<f32>) -> Response {
+pub fn slider(ui: &mut egui::Ui, value: &mut f32, range: RangeInclusive<f32>) -> Response {
     let response = ui
         .scope(|ui| {
             ui.spacing_mut().interact_size.y = 20.0;

@@ -12,9 +12,12 @@ use crate::screen::page_count_text;
 use crate::screen::pages::{PageScreen, PageTask, Pages, Words, opening_problem};
 use crate::screen::picker::PagePicker;
 use crate::screen::save::Plan;
-use crate::theme::{self, COLORS, icon, tool_color};
+use crate::theme::{self, COLORS, Stepper, icon, tool_color};
 
 pub type SplitPdfTool = PageScreen<Split>;
+
+const SIZE_STEPPER: Stepper =
+    Stepper { label: "Pages in each PDF", less: "Fewer pages", more: "More pages", step: 1, speed: 0.05 };
 
 pub struct Split {
     into_parts: bool,
@@ -66,7 +69,7 @@ impl PageTask for Split {
         ui.add_space(12.0);
         let mut changed = false;
         if self.into_parts {
-            size_stepper(ui, &mut self.size, pages.count().max(1), enabled);
+            SIZE_STEPPER.show(ui, &mut self.size, 1..=pages.count().max(1), enabled);
         } else {
             changed = self.picker.show(ui, pages, enabled);
             ui.colored_label(COLORS.muted, "Or click pages. Shift+click picks a whole range.");
@@ -116,18 +119,4 @@ impl PageTask for Split {
             Ok(Done { summary: format!("{} of {total} pages", picked.len()), warnings, ..Done::default() })
         })
     }
-}
-
-fn size_stepper(ui: &mut egui::Ui, size: &mut usize, most: usize, enabled: bool) {
-    let label = ui.colored_label(COLORS.muted, "Pages in each PDF");
-    ui.horizontal(|ui| {
-        if theme::icon_button(ui, icon::FEWER, "Fewer pages", enabled && *size > 1).clicked() {
-            *size -= 1;
-        }
-        let number = egui::DragValue::new(size).range(1..=most).speed(0.05);
-        ui.add_enabled(enabled, number).labelled_by(label.id);
-        if theme::icon_button(ui, icon::ADD, "More pages", enabled && *size < most).clicked() {
-            *size += 1;
-        }
-    });
 }

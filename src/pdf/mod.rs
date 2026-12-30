@@ -10,12 +10,12 @@ pub(crate) mod objects;
 pub(crate) mod output;
 pub(crate) mod pictures;
 mod progress;
-mod prune;
+pub(crate) mod prune;
 pub(crate) mod render;
 mod save;
 pub(crate) mod source;
 mod take;
-mod trim;
+pub(crate) mod trim;
 pub(crate) mod workers;
 
 pub use error::PdfError;

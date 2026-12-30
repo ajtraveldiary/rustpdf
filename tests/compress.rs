@@ -14,7 +14,8 @@ use jpeg_encoder::{ColorType, Encoder};
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
 use tempfile::TempDir;
 use toolkit::pdf::{IfTaken, PdfError, Progress};
-use toolkit::tools::compress_pdf::{CompressReport, Level, compress};
+use toolkit::tools::compress_pdf::{CompressReport, Goal, Level, compress};
+use toolkit::tools::split_pdf::split_every;
 
 const WIDTH: u32 = 1200;
 const HEIGHT: u32 = 900;
@@ -62,10 +63,14 @@ fn show(pdf: &mut TestPdf, page: usize, id: ObjectId, content: &str) {
     page.set("Contents", content);
 }
 
-fn run(dir: &TempDir, pdf: &mut TestPdf, level: Level) -> Result<(PathBuf, CompressReport), PdfError> {
+fn run(
+    dir: &TempDir,
+    pdf: &mut TestPdf,
+    goal: impl Into<Goal>,
+) -> Result<(PathBuf, CompressReport), PdfError> {
     let input = pdf.save(dir.path(), "original.pdf");
     let output = dir.path().join("small.pdf");
-    let report = compress(&input, level, &output, IfTaken::Refuse, &Progress::default())?;
+    let report = compress(&input, goal.into(), &output, IfTaken::Refuse, &Progress::default())?;
     assert_eq!(report.before, fs::metadata(&input).unwrap().len());
     assert_eq!(report.after, fs::metadata(&output).unwrap().len());
     Ok((output, report))
@@ -243,7 +248,7 @@ fn nothing_is_saved_when_it_would_not_get_smaller() {
     let output = dir.path().join("smaller.pdf");
 
     let error =
-        compress(&small, Level::Balanced, &output, IfTaken::Refuse, &Progress::default()).unwrap_err();
+        compress(&small, Level::Balanced.into(), &output, IfTaken::Refuse, &Progress::default()).unwrap_err();
 
     assert!(matches!(error, PdfError::AlreadySmall { .. }), "{error}");
     assert!(!output.exists());
@@ -283,4 +288,242 @@ fn says_when_part_of_a_page_was_lost() {
         "{:?}",
         report.warnings
     );
+}
+
+const KB: u64 = 1024;
+
+/// Two pages that each fill four by three inches with a photo of their own.
+fn two_photos() -> TestPdf {
+    let content = "q 288 0 0 216 50 50 cm /P Do Q";
+    let (mut pdf, _) = showing(jpeg_photo(), &[content, ""]);
+    let mut other = photo();
+    image::imageops::flip_horizontal_in_place(&mut other);
+    let other = Stream::new(picture_dict("DeviceRGB", "DCTDecode"), jpeg(&other, ColorType::Rgb));
+    let other = pdf.doc.add_object(other);
+    show(&mut pdf, 1, other, content);
+    pdf
+}
+
+/// How large each page is when Split PDF saves it on its own, which adds a little of its own.
+fn sizes_apart(dir: &TempDir, pdf: &Path) -> Vec<u64> {
+    let folder = dir.path().join("apart");
+    split_every(pdf, 1, &folder, &Progress::default()).unwrap();
+    let mut files: Vec<PathBuf> = fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().path()).collect();
+    files.sort();
+    files.iter().map(|file| fs::metadata(file).unwrap().len()).collect()
+}
+
+const FILE_OF_ITS_OWN: u64 = 2 * KB;
+
+#[test]
+fn every_page_is_kept_within_the_limit_and_uses_it_well() {
+    for limit in [25 * KB, 50 * KB, 100 * KB] {
+        let dir = TempDir::new().unwrap();
+
+        let (output, report) = run(&dir, &mut two_photos(), Goal::PerPage(limit)).unwrap();
+
+        assert!(report.largest_page.unwrap() <= limit, "{report:?}");
+        for size in sizes_apart(&dir, &output) {
+            assert!(size <= limit + FILE_OF_ITS_OWN, "{size} is more than {limit}");
+            assert!(size > limit / 2, "{size} leaves over half of {limit} unused");
+        }
+        assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+    }
+}
+
+#[test]
+fn a_page_with_little_on_it_does_not_make_room_for_another() {
+    let dir = TempDir::new().unwrap();
+    let limit = 40 * KB;
+    // One photo and nine pages of text, which are far below the limit together.
+    let mut contents = vec!["q 288 0 0 216 50 50 cm /P Do Q"];
+    contents.extend([""; 9]);
+    let (mut pdf, _) = showing(jpeg_photo(), &contents);
+    let input = pdf.save(dir.path(), "average.pdf");
+    assert!(fs::metadata(input).unwrap().len() < 10 * 100 * KB);
+
+    let (output, report) = run(&dir, &mut pdf, Goal::PerPage(limit)).unwrap();
+
+    assert!(report.after <= limit + FILE_OF_ITS_OWN, "{report:?}");
+    assert!(sizes_apart(&dir, &output)[0] <= limit + FILE_OF_ITS_OWN);
+}
+
+#[test]
+fn only_pages_over_the_limit_lose_detail() {
+    let dir = TempDir::new().unwrap();
+    let mut pdf = two_photos();
+    let small = RgbImage::from_pixel(WIDTH, HEIGHT, Rgb([9, 99, 199]));
+    let small = Stream::new(picture_dict("DeviceRGB", "DCTDecode"), jpeg(&small, ColorType::Rgb));
+    let content = small.content.clone();
+    let small = pdf.doc.add_object(small);
+    show(&mut pdf, 1, small, "q 72 0 0 54 50 50 cm /P Do Q");
+
+    let (output, _) = run(&dir, &mut pdf, Goal::PerPage(50 * KB)).unwrap();
+
+    let doc = Document::load(&output).unwrap();
+    let is_same = |object: &Object| object.as_stream().is_ok_and(|stream| stream.content == content);
+    assert!(doc.objects.values().any(is_same), "the page that was small enough is as it was");
+}
+
+#[test]
+fn a_list_of_pictures_that_all_pages_share_counts_only_for_what_they_show() {
+    let dir = TempDir::new().unwrap();
+    let mut pdf = two_photos();
+    let photos: Vec<ObjectId> = pdf
+        .doc
+        .objects
+        .iter()
+        .filter(|(_, object)| object.as_stream().is_ok_and(|stream| stream.dict.has(b"Width")))
+        .map(|(id, _)| *id)
+        .collect();
+    let shared = dictionary! { "XObject" => dictionary! { "P0" => photos[0], "P1" => photos[1] } };
+    let shared = pdf.doc.add_object(shared);
+    for (page, photo) in photos.into_iter().enumerate() {
+        show(&mut pdf, page, photo, &format!("q 288 0 0 216 50 50 cm /P{page} Do Q"));
+        pdf.page_mut(page).set("Resources", shared);
+    }
+
+    let (_, report) = run(&dir, &mut pdf, Goal::PerPage(50 * KB)).unwrap();
+
+    assert!(report.largest_page.unwrap() <= 50 * KB && report.after > 50 * KB, "{report:?}");
+}
+
+#[test]
+fn a_picture_on_several_pages_fits_the_fullest_of_them() {
+    let dir = TempDir::new().unwrap();
+    let limit = 60 * KB;
+    let mut pdf = two_photos();
+    let other = common::dict_at(&pdf.doc, pdf.doc.get_dictionary(pdf.pages[0]).unwrap(), "Resources");
+    let shared = common::dict_at(&pdf.doc, other, "XObject").get(b"P").unwrap().as_reference().unwrap();
+    let both = "q 288 0 0 216 50 50 cm /P Do Q q 288 0 0 216 50 400 cm /Q Do Q";
+    let content = pdf.doc.add_object(Stream::new(Dictionary::new(), both.as_bytes().to_vec()));
+    let page = pdf.page_mut(1);
+    page.set("Contents", content);
+    let resources = page.get_mut(b"Resources").unwrap().as_dict_mut().unwrap();
+    resources.get_mut(b"XObject").unwrap().as_dict_mut().unwrap().set("Q", shared);
+
+    let (output, report) = run(&dir, &mut pdf, Goal::PerPage(limit)).unwrap();
+
+    assert!(report.largest_page.unwrap() <= limit, "{report:?}");
+    assert!(sizes_apart(&dir, &output).iter().all(|size| *size <= limit + FILE_OF_ITS_OWN));
+}
+
+#[test]
+fn a_font_that_all_pages_share_is_divided_among_them() {
+    let dir = TempDir::new().unwrap();
+    let mut pdf = TestPdf::with_pages(&["Words"; 10]);
+    // Noise can't be packed any tighter.
+    let mut seed = 1u32;
+    let mut next = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        seed as u8
+    };
+    let noise: Vec<u8> = (0..100_000).map(|_| next()).collect();
+    let file = pdf.doc.add_object(Stream::new(Dictionary::new(), noise));
+    let font = pdf.doc.add_object(dictionary! { "Type" => "FontDescriptor", "FontFile" => file });
+    let fonts = dictionary! { "F1" => dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Courier", "FontDescriptor" => font } };
+    let resources = dictionary! { "Font" => fonts };
+    pdf.doc.get_dictionary_mut(pdf.pages_root).unwrap().set("Resources", resources);
+
+    let error = run(&dir, &mut pdf, Goal::PerPage(20 * KB)).unwrap_err();
+
+    assert!(matches!(error, PdfError::WithinLimit { .. }), "{error}");
+}
+
+#[test]
+fn pictures_are_left_alone_when_packing_the_rest_is_enough() {
+    let dir = TempDir::new().unwrap();
+    let mut pdf = two_photos();
+    let filler = pdf.doc.add_object(Stream::new(Dictionary::new(), vec![b' '; 900_000]));
+    pdf.catalog_mut().set("Metadata", filler);
+    let pictures = 2 * jpeg_photo().content.len() as u64;
+
+    let (output, _) = run(&dir, &mut pdf, Goal::PerPage(pictures / 2 + 20 * KB)).unwrap();
+
+    assert_eq!(picture_size(&output), (i64::from(WIDTH), i64::from(HEIGHT)));
+}
+
+#[test]
+fn says_when_a_size_per_page_is_out_of_reach() {
+    let dir = TempDir::new().unwrap();
+
+    let (output, report) = run(&dir, &mut two_photos(), Goal::PerPage(KB)).unwrap();
+
+    assert!(output.exists() && report.after * 2 < report.before, "still as small as it gets");
+    assert!(
+        report.warnings.iter().any(|warning| warning.contains("2 pages still take more than the 1 KB")),
+        "{report:?}"
+    );
+}
+
+#[test]
+fn nothing_is_saved_when_the_pages_are_small_enough_already() {
+    let dir = TempDir::new().unwrap();
+
+    let error = run(&dir, &mut two_photos(), Goal::PerPage(100_000 * KB)).unwrap_err();
+
+    assert!(matches!(error, PdfError::WithinLimit { .. }), "{error}");
+    assert!(!dir.path().join("small.pdf").exists());
+}
+
+#[test]
+fn finding_the_quality_for_a_size_can_be_stopped() {
+    let dir = TempDir::new().unwrap();
+    let input = two_photos().save(dir.path(), "original.pdf");
+    let output = dir.path().join("small.pdf");
+    let progress = Progress::default();
+
+    let result = std::thread::scope(|scope| {
+        let job =
+            scope.spawn(|| compress(&input, Goal::PerPage(50 * KB), &output, IfTaken::Refuse, &progress));
+        while !job.is_finished() && progress.counts().is_none_or(|(done, _)| done == 0) {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        progress.cancel();
+        job.join().unwrap()
+    });
+
+    assert!(matches!(result, Err(PdfError::Cancelled)), "{result:?}");
+    assert_eq!(progress.counts().unwrap().1, 12, "two pictures, tried five times and then made");
+    assert!(!output.exists());
+}
+
+#[test]
+fn nothing_is_saved_when_a_limit_is_out_of_reach_and_nothing_can_go() {
+    let dir = TempDir::new().unwrap();
+    let mut pdf = TestPdf::with_pages(&["Words"]);
+    pdf.doc.compress();
+    let input = dir.path().join("tight.pdf");
+    pdf.doc.save_modern(&mut fs::File::create(&input).unwrap()).unwrap();
+    let output = dir.path().join("small.pdf");
+
+    let error =
+        compress(&input, Goal::PerPage(100), &output, IfTaken::Refuse, &Progress::default()).unwrap_err();
+
+    assert!(matches!(error, PdfError::AlreadySmall { .. }), "{error}");
+    assert!(!output.exists());
+}
+
+#[test]
+fn a_signed_page_does_not_count_the_whole_document() {
+    let dir = TempDir::new().unwrap();
+    let mut pdf = two_photos();
+    // A signature can refer to the document it is for.
+    let root = pdf.doc.trailer.get(b"Root").unwrap().clone();
+    let reference = dictionary! { "Type" => "SigRef", "Data" => root };
+    let signature =
+        pdf.doc.add_object(dictionary! { "Type" => "Sig", "Reference" => vec![reference.into()] });
+    let field = dictionary! { "Type" => "Annot", "Subtype" => "Widget", "FT" => "Sig", "V" => signature };
+    let field = pdf.doc.add_object(field);
+    pdf.page_mut(0).set("Annots", vec![field.into()]);
+    let attached = pdf.doc.add_object(Stream::new(Dictionary::new(), jpeg_photo().content));
+    pdf.catalog_mut().set("Attached", attached);
+
+    let (_, report) = run(&dir, &mut pdf, Goal::PerPage(60 * KB)).unwrap();
+
+    let largest = report.largest_page.unwrap();
+    assert!(largest <= 60 * KB && largest > 30 * KB, "{report:?}");
+    assert!(!report.warnings.iter().any(|warning| warning.contains("still take")), "{report:?}");
 }

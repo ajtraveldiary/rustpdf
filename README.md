@@ -91,9 +91,17 @@ page, and saved as JPG.
 | Smallest | 100 dots per inch |
 | Balanced | 150 dots per inch |
 | Sharpest | 220 dots per inch |
+| Size per page | As sharp as your limit allows, from 72 to 300 dots per inch |
+
+With Size per page you choose how many KB a page may take, and every page is kept within that. Each page is as sharp
+as it can be, so pages with large images lose the most detail, and pages that are small enough stay as they are. An
+image counts in full on every page that shows it. Fonts and other things that pages share are divided among them, and
+what belongs to no page, such as an attached file, is not counted. If a page can't get that small, it gets as small as
+possible and you get a warning.
 
 Text and drawings stay sharp. Images that would look wrong are left as they are, such as black-and-white scans and
-images in print colours (CMYK). If the PDF would hardly get smaller, nothing is saved.
+images in print colours (CMYK). If the PDF would hardly get smaller, nothing is saved, unless it
+brings all pages within your limit.
 
 ### Images to PDF
 

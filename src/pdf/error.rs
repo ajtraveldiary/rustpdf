@@ -34,6 +34,8 @@ pub enum PdfError {
     PageNotDrawn { page: usize },
     #[error("{file} is already about as small as it gets, so nothing was saved.")]
     AlreadySmall { file: String },
+    #[error("The pages of {file} are smaller than that already, so nothing was saved.")]
+    WithinLimit { file: String },
     #[error("Another {file} was put in this folder, and it was left alone. Try again to choose what to do.")]
     NameTaken { file: String },
     #[error("Could not save {}: {source}", path.display())]

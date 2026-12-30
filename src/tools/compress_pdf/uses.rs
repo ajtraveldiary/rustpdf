@@ -157,7 +157,7 @@ impl Finder<'_> {
     }
 }
 
-fn is_picture(stream: &Stream) -> bool {
+pub fn is_picture(stream: &Stream) -> bool {
     stream.dict.get(b"Subtype").and_then(Object::as_name).is_ok_and(|kind| kind == b"Image")
 }
 

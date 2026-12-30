@@ -37,6 +37,15 @@ fn open_report(tool: &str, dir: &TempDir) -> App {
     app
 }
 
+/// A PDF that is packed as tightly as it can be.
+fn tight_report(dir: &TempDir) -> PathBuf {
+    let path = dir.path().join("tight.pdf");
+    let mut pdf = TestPdf::with_pages(&PAGES);
+    pdf.doc.compress();
+    pdf.doc.save_modern(&mut std::fs::File::create(&path).unwrap()).unwrap();
+    path
+}
+
 /// Presses the button that saves, and waits for the result.
 fn save(app: &mut App, button: &str) {
     click(app, button);
@@ -193,13 +202,41 @@ fn compress_says_how_much_smaller_it_is() {
 }
 
 #[test]
+fn compress_can_aim_for_a_size_per_page() {
+    let dir = TempDir::new().unwrap();
+    let mut pdf = TestPdf::with_pages(&PAGES);
+    let filler = pdf.doc.add_object(Stream::new(Dictionary::new(), vec![b' '; 1_000_000]));
+    pdf.catalog_mut().set("Metadata", filler);
+    let mut app = open("Compress PDF", &pdf.save(dir.path(), "report.pdf"));
+    wait_until(&mut app, |app| has_button(app, "4. Page 4"));
+
+    choose(&mut app, "Size per page");
+    assert!(app.query_by_label("Now 245 KB per page on average.").is_some());
+    click(&mut app, "Smaller");
+    save(&mut app, "Compress");
+
+    assert!(app.query_by_label_contains("The largest page takes 1 KB.").is_some());
+    assert_eq!(texts(dir.path().join("report compressed.pdf")), PAGES);
+}
+
+#[test]
+fn compress_says_when_the_pages_are_small_enough_already() {
+    let dir = TempDir::new().unwrap();
+    let mut app = open("Compress PDF", &tight_report(&dir));
+    wait_until(&mut app, |app| has_button(app, "4. Page 4"));
+
+    choose(&mut app, "Size per page");
+
+    click(&mut app, "Compress");
+    wait_until(&mut app, |app| app.query_by_label_contains("smaller than that already").is_some());
+
+    assert!(!dir.path().join("tight compressed.pdf").exists());
+}
+
+#[test]
 fn a_pdf_that_can_not_get_smaller_is_not_saved_again() {
     let dir = TempDir::new().unwrap();
-    let input = dir.path().join("tight.pdf");
-    let mut pdf = TestPdf::with_pages(&PAGES);
-    pdf.doc.compress();
-    pdf.doc.save_modern(&mut std::fs::File::create(&input).unwrap()).unwrap();
-    let mut app = open("Compress PDF", &input);
+    let mut app = open("Compress PDF", &tight_report(&dir));
     wait_until(&mut app, |app| has_button(app, "4. Page 4"));
 
     click(&mut app, "Compress");
