@@ -8,7 +8,7 @@ publish = false
 [dependencies]
 eframe = "0.38.1"
 hayro = "0.10.0"
-image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+image = { version = "0.25", default-features = false, features = ["bmp", "jpeg", "png"] }
 jpeg-encoder = "0.7.1"
 lopdf = "0.48.0"
 opener = { version = "0.9.0", features = ["reveal"] }
@@ -16,6 +16,14 @@ rayon = "1.12.0"
 rfd = "0.18.0"
 tempfile = "3.27.0"
 thiserror = "2.0.27"
+windows = { version = "0.62.2", features = [
+    "Win32_Devices_ImageAcquisition",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+    "Win32_UI_Shell",
+] }
+# The macro that lets Windows call back during a scan refers to it by name.
+windows-core = "0.62.2"
 
 [dev-dependencies]
 egui_kittest = { version = "0.38.1", features = ["wgpu", "eframe"] }

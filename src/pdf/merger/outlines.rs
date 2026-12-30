@@ -37,17 +37,20 @@ impl OutlineMerger {
         self.files.push(file_entry);
     }
 
-    pub fn finish(self, doc: &mut Document) {
+    /// Returns whether there are any bookmarks.
+    pub fn finish(self, doc: &mut Document) -> bool {
+        let (Some(first), Some(last)) = (self.files.first(), self.files.last()) else {
+            return false;
+        };
         for pair in self.files.windows(2) {
             set_entry(doc, pair[0], "Next", pair[1]);
             set_entry(doc, pair[1], "Prev", pair[0]);
         }
-        let mut root = dictionary! { "Type" => "Outlines", "Count" => self.files.len() as i64 };
-        if let (Some(first), Some(last)) = (self.files.first(), self.files.last()) {
-            root.set("First", *first);
-            root.set("Last", *last);
-        }
+        let root = dictionary! {
+            "Type" => "Outlines", "Count" => self.files.len() as i64, "First" => *first, "Last" => *last,
+        };
         doc.objects.insert(self.root, Object::Dictionary(root));
+        true
     }
 }
 

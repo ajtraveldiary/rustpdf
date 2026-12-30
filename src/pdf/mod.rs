@@ -6,6 +6,7 @@ mod error;
 pub(crate) mod form_fields;
 pub(crate) mod jpeg;
 mod links;
+pub(crate) mod merger;
 pub(crate) mod objects;
 pub(crate) mod output;
 pub(crate) mod pictures;

@@ -1,5 +1,8 @@
 //! The whole window, driven the way a person would, without opening one.
 
+// Every test file uses a different part of this.
+#![allow(dead_code)]
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -10,6 +13,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use toolkit::app::ToolkitApp;
 use toolkit::recent::RecentFiles;
+use toolkit::tools::scan_to_pdf::ScanToPdfTool;
 
 const PATIENCE: Duration = Duration::from_secs(20);
 
@@ -32,6 +36,13 @@ pub fn open_app() -> Harness<'static, ToolkitApp> {
 
 pub fn open_app_with(recent: RecentFiles) -> Harness<'static, ToolkitApp> {
     Harness::builder().with_size(vec2(1280.0, 800.0)).build_eframe(|cc| ToolkitApp::new(&cc.egui_ctx, recent))
+}
+
+/// With a scanner of the test's own.
+pub fn open_app_to_scan(scan: ScanToPdfTool) -> Harness<'static, ToolkitApp> {
+    Harness::builder()
+        .with_size(vec2(1280.0, 800.0))
+        .build_eframe(|cc| ToolkitApp::with_scan_tool(&cc.egui_ctx, RecentFiles::default(), scan))
 }
 
 pub fn drop_on(app: &mut Harness<'_, ToolkitApp>, paths: &[PathBuf]) {

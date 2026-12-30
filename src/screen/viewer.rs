@@ -1,4 +1,4 @@
-//! Looking inside one file: its pages in a strip, the chosen one large.
+//! Looking at pages up close: all of them in a strip, the chosen one large.
 
 use eframe::egui::{
     self, Event, FontId, Key, Modifiers, MouseWheelUnit, Rect, Sense, Stroke, StrokeKind, Vec2, vec2,
@@ -14,6 +14,13 @@ const STRIP_WIDTH: f32 = 148.0;
 const STRIP_ITEM: Vec2 = vec2(116.0, 150.0);
 const STRIP_GAP: f32 = 8.0;
 const PAGE_MARGIN: f32 = 24.0;
+
+/// A page to look at, and the file it is in.
+#[derive(Clone, Copy)]
+pub struct Leaf<'a> {
+    pub file: &'a InputFile,
+    pub choice: PageChoice,
+}
 
 pub struct Viewer {
     pub file: FileId,
@@ -31,13 +38,7 @@ impl Viewer {
     }
 
     /// Returns `false` once the user is done looking.
-    pub fn show(
-        &mut self,
-        ui: &mut egui::Ui,
-        file: &InputFile,
-        pages: &[PageChoice],
-        previews: &mut Previews,
-    ) -> bool {
+    pub fn show(&mut self, ui: &mut egui::Ui, pages: &[Leaf], previews: &mut Previews) -> bool {
         let count = pages.len();
         if count == 0 {
             return false;
@@ -47,17 +48,17 @@ impl Viewer {
         let mut open = !ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape));
         egui::Panel::top("viewer_bar")
             .frame(egui::Frame::new().fill(COLORS.surface).inner_margin(egui::Margin::symmetric(16, 10)))
-            .show(ui, |ui| open &= !self.bar(ui, file, count));
+            .show(ui, |ui| open &= !self.bar(ui, pages[self.page].file, count));
         if count > 1 {
             egui::Panel::left("viewer_strip")
                 .exact_size(STRIP_WIDTH)
                 .resizable(false)
                 .frame(egui::Frame::new().fill(COLORS.surface))
-                .show(ui, |ui| self.strip(ui, file, pages, previews));
+                .show(ui, |ui| self.strip(ui, pages, previews));
         }
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(COLORS.surface).inner_margin(PAGE_MARGIN))
-            .show(ui, |ui| self.large_page(ui, file, pages, previews));
+            .show(ui, |ui| self.large_page(ui, pages, previews));
         open
     }
 
@@ -111,8 +112,8 @@ impl Viewer {
         .inner
     }
 
-    fn strip(&mut self, ui: &mut egui::Ui, file: &InputFile, pages: &[PageChoice], previews: &mut Previews) {
-        egui::ScrollArea::vertical().id_salt(file.id).auto_shrink(false).show(ui, |ui| {
+    fn strip(&mut self, ui: &mut egui::Ui, pages: &[Leaf], previews: &mut Previews) {
+        egui::ScrollArea::vertical().id_salt(self.file).auto_shrink(false).show(ui, |ui| {
             let step = STRIP_ITEM.y + STRIP_GAP;
             let size = vec2(ui.available_width(), pages.len() as f32 * step + STRIP_GAP);
             let (area, _) = ui.allocate_exact_size(size, Sense::hover());
@@ -124,29 +125,24 @@ impl Viewer {
             for (place, page) in pages.iter().enumerate() {
                 let rect = Rect::from_min_size(corner + vec2(0.0, place as f32 * step), STRIP_ITEM);
                 let number = StripNumber { place, chosen: place == self.page };
-                if ui.is_rect_visible(rect) && strip_page(ui, rect, file, previews, *page, number) {
+                if ui.is_rect_visible(rect) && strip_page(ui, rect, previews, *page, number) {
                     self.page = place;
                 }
             }
         });
     }
 
-    fn large_page(
-        &mut self,
-        ui: &mut egui::Ui,
-        file: &InputFile,
-        pages: &[PageChoice],
-        previews: &mut Previews,
-    ) {
+    fn large_page(&mut self, ui: &mut egui::Ui, pages: &[Leaf], previews: &mut Previews) {
         let (area, response) = ui.allocate_exact_size(ui.available_size(), Sense::hover());
         if response.contains_pointer() {
             self.turn_with_wheel(ui, pages.len());
         }
         if let Some(next) = pages.get(self.page + 1) {
-            previews.picture(file, next.page, Detail::Large);
+            previews.picture(next.file, next.choice.page, Detail::Large);
         }
         if let Some(page) = pages.get(self.page) {
-            paint_sharp_page(ui.painter(), area, egui::Align2::CENTER_CENTER, previews, file, *page);
+            let center = egui::Align2::CENTER_CENTER;
+            paint_sharp_page(ui.painter(), area, center, previews, page.file, page.choice);
         }
     }
 
@@ -178,9 +174,8 @@ struct StripNumber {
 fn strip_page(
     ui: &egui::Ui,
     rect: Rect,
-    file: &InputFile,
     previews: &mut Previews,
-    PageChoice { page, turn }: PageChoice,
+    Leaf { file, choice: PageChoice { page, turn } }: Leaf,
     StripNumber { place, chosen }: StripNumber,
 ) -> bool {
     let response = ui.interact(rect, ui.scope_id().with(place), Sense::click());

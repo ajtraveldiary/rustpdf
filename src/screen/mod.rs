@@ -10,10 +10,10 @@ pub mod pages;
 mod paper;
 pub mod picker;
 mod preview;
-mod previews;
+pub mod previews;
 pub mod save;
-mod undo;
-mod viewer;
+pub mod undo;
+pub mod viewer;
 
 use std::ops::RangeInclusive;
 use std::path::PathBuf;
@@ -23,18 +23,18 @@ use eframe::egui::{self, Color32, Key, KeyboardShortcut, Modifiers};
 use crate::pdf::render::OpenProblem;
 use crate::theme::{self, icon};
 
-const CARD_WIDTHS: RangeInclusive<f32> = 120.0..=320.0;
-const DEFAULT_CARD_WIDTH: f32 = 150.0;
-const MARGIN: i8 = 24;
+pub const CARD_WIDTHS: RangeInclusive<f32> = 120.0..=320.0;
+pub const DEFAULT_CARD_WIDTH: f32 = 150.0;
+pub const MARGIN: i8 = 24;
 const SIDE_WIDTH: f32 = 320.0;
 const NARROW_SIDE_WIDTH: f32 = 272.0;
 /// Below this width the side panel gets narrower, to leave room for the grid.
 const NARROW_SCREEN: f32 = 860.0;
 /// The slider is left out when the heading has less room than this. Ctrl+scroll still works.
-const SLIDER_NEEDS: f32 = 560.0;
+pub const SLIDER_NEEDS: f32 = 560.0;
 /// With less room than this beside the title, the button there gets a shorter label.
-const LABEL_NEEDS: f32 = 230.0;
-const OPEN_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::O);
+pub const LABEL_NEEDS: f32 = 230.0;
+pub const OPEN_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::O);
 const UNDO_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Z);
 
 pub fn page_count_text(count: usize) -> String {
@@ -58,12 +58,12 @@ fn problem_text(problem: OpenProblem) -> (&'static str, &'static str) {
     }
 }
 
-fn side_width(ui: &egui::Ui) -> f32 {
+pub fn side_width(ui: &egui::Ui) -> f32 {
     if ui.available_width() < NARROW_SCREEN { NARROW_SIDE_WIDTH } else { SIDE_WIDTH }
 }
 
 /// Fills an empty screen. Returns whether its button was clicked.
-fn invitation(
+pub fn invitation(
     ui: &mut egui::Ui,
     (icon, color): (&str, Color32),
     title: &str,
@@ -83,7 +83,7 @@ fn invitation(
 }
 
 /// Ctrl+scroll over the grid makes its cards larger or smaller.
-fn zoom_cards(ui: &egui::Ui, card_width: &mut f32) {
+pub fn zoom_cards(ui: &egui::Ui, card_width: &mut f32) {
     if ui.rect_contains_pointer(ui.max_rect()) {
         let zoom = ui.input(|input| input.zoom_delta());
         *card_width = (*card_width * zoom).clamp(*CARD_WIDTHS.start(), *CARD_WIDTHS.end());
@@ -91,11 +91,11 @@ fn zoom_cards(ui: &egui::Ui, card_width: &mut f32) {
 }
 
 /// Whether Ctrl+Z was pressed for the screen, and not for a text being typed.
-fn undo_pressed(ui: &egui::Ui) -> bool {
+pub fn undo_pressed(ui: &egui::Ui) -> bool {
     let elsewhere = ui.input(|input| input.modifiers.shift) || ui.ctx().text_edit_focused();
     !elsewhere && ui.input_mut(|input| input.consume_shortcut(&UNDO_SHORTCUT))
 }
 
-fn dropped_files(ui: &egui::Ui) -> Vec<PathBuf> {
+pub fn dropped_files(ui: &egui::Ui) -> Vec<PathBuf> {
     ui.input(|input| input.raw.dropped_files.iter().map(|file| file.path().to_path_buf()).collect())
 }

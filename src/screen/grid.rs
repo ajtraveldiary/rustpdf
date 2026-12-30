@@ -27,6 +27,14 @@ const SLIDE_SECONDS: f32 = 0.16;
 /// Dragging this close to the top or bottom edge scrolls the grid.
 const SCROLL_EDGE: f32 = 48.0;
 const SCROLL_SPEED: f32 = 700.0;
+/// How far each sheet of a stack sticks out from under the one above it.
+const SHEET_OFFSET: f32 = 4.0;
+const SHEETS_BELOW: u8 = 2;
+const TICK_RADIUS: f32 = 12.0;
+/// Narrower cards have no room for a third button beside the tick.
+const THIRD_BUTTON_NEEDS: f32 = 140.0;
+/// Over a page that is left out.
+const LEFT_OUT: Color32 = Color32::from_rgba_premultiplied(170, 170, 170, 170);
 
 /// One thing in the grid.
 pub trait Card: Clone {
@@ -80,15 +88,38 @@ pub enum Mode {
     Pick,
     /// Moved and removed, and turned if they are pages.
     Arrange,
+    /// Both. Clicking a whole file turns it into pages.
+    PickAndArrange,
+}
+
+impl Mode {
+    fn arranges(self) -> bool {
+        matches!(self, Self::Arrange | Self::PickAndArrange)
+    }
+
+    fn picks(self) -> bool {
+        matches!(self, Self::Pick | Self::PickAndArrange)
+    }
 }
 
 pub enum Action<I> {
-    Select { card: I, page: usize },
-    Look { card: I, page: usize },
-    Move { card: I, to: usize },
+    Select {
+        card: I,
+        page: usize,
+    },
+    Look {
+        card: I,
+        page: usize,
+    },
+    Move {
+        card: I,
+        to: usize,
+    },
     Remove(I),
     TurnRight(I),
     TurnLeft(I),
+    /// Turn a whole file into its pages.
+    Spread(I),
     ShowInFolder(PathBuf),
 }
 
@@ -137,7 +168,7 @@ struct Table<'a, C: Card> {
 
 impl<C: Card> Table<'_, C> {
     fn can_arrange(&self) -> bool {
-        self.contents.editable && self.contents.mode == Mode::Arrange
+        self.contents.editable && self.contents.mode.arranges()
     }
 }
 
@@ -238,12 +269,16 @@ impl<I: Copy + Eq + Hash + Debug + 'static> Grid<I> {
             paint_open_place(ui, rect);
             return action;
         }
-        let outline = if response.has_focus() || marked {
+        // Where most cards are picked, an outline around all of them would only be in the way.
+        let outlined = marked && table.contents.mode != Mode::PickAndArrange;
+        let outline = if response.has_focus() || outlined {
             Stroke::new(SELECTED_OUTLINE, COLORS.accent)
         } else {
             Stroke::new(1.0, if pointed_at { COLORS.field } else { COLORS.line })
         };
-        paint_document(ui.painter(), page_tile(rect), previews, card.file(), shown, outline);
+        let is_stack = table.contents.mode == Mode::PickAndArrange && card.is_whole_file();
+        let tile = if is_stack { paint_sheets_below(ui.painter(), page_tile(rect)) } else { page_tile(rect) };
+        paint_document(ui.painter(), tile, previews, card.file(), shown, outline);
         if card.is_whole_file() {
             let (color, pages) = match (skimmed, count) {
                 (Some(page), Some(Ok(count))) => (COLORS.muted, format!("Page {} of {count}", page + 1)),
@@ -254,10 +289,14 @@ impl<I: Copy + Eq + Hash + Debug + 'static> Grid<I> {
         } else {
             paint_caption(ui, rect, &card.name(), &(table.contents.note)(index), COLORS.muted);
         }
-        if table.contents.mode == Mode::Pick {
-            paint_check(ui, page_tile(rect), marked);
+        if table.contents.mode == Mode::PickAndArrange && !marked {
+            ui.painter().rect_filled(tile, theme::RADIUS, LEFT_OUT);
         }
-        corner_buttons(ui, rect, table, card).or(action)
+        if table.contents.mode.picks() {
+            paint_check(ui, tile, marked);
+        }
+        let ticked = if is_stack { stack_tick(ui, tile, table, card, marked) } else { None };
+        ticked.or(corner_buttons(ui, rect, table, card)).or(action)
     }
 
     /// Clicks, drags and keys that are meant for one card.
@@ -290,9 +329,11 @@ impl<I: Copy + Eq + Hash + Debug + 'static> Grid<I> {
         if clicked_with_mouse {
             response.request_focus();
         }
-        let picks = table.contents.mode == Mode::Pick;
+        let picks = table.contents.mode.picks();
         if picks && response.clicked() {
-            return table.contents.editable.then_some(Action::Select { card: id, page });
+            let is_stack = table.contents.mode == Mode::PickAndArrange && card.is_whole_file();
+            let action = if is_stack { Action::Spread(id) } else { Action::Select { card: id, page } };
+            return table.contents.editable.then_some(action);
         }
         if response.double_clicked() || (response.clicked() && !clicked_with_mouse) {
             return Some(Action::Look { card: id, page });
@@ -360,7 +401,13 @@ fn spoken<C: Card>(
             let marked = (table.contents.is_marked)(card.id());
             egui::WidgetInfo::selected(egui::Role::Button, true, marked, label)
         }
-        Mode::Look | Mode::Arrange => egui::WidgetInfo::labeled(egui::Role::Button, true, label),
+        Mode::PickAndArrange if !card.is_whole_file() => {
+            let marked = (table.contents.is_marked)(card.id());
+            egui::WidgetInfo::selected(egui::Role::Button, true, marked, label)
+        }
+        Mode::Look | Mode::Arrange | Mode::PickAndArrange => {
+            egui::WidgetInfo::labeled(egui::Role::Button, true, label)
+        }
     }
 }
 
@@ -440,11 +487,14 @@ fn card_menu<C: Card>(
         item("Look inside", true, Action::Look { card: id, page: card.page().page });
         if card.is_whole_file() {
             item("Show in folder", true, Action::ShowInFolder(card.file().path.clone()));
-        } else if table.contents.mode == Mode::Arrange {
+            if table.contents.mode == Mode::PickAndArrange {
+                item("Turn into pages", editable, Action::Spread(id));
+            }
+        } else if table.contents.mode.arranges() {
             item("Turn right", editable, Action::TurnRight(id));
             item("Turn left", editable, Action::TurnLeft(id));
         }
-        if table.contents.mode == Mode::Arrange {
+        if table.contents.mode.arranges() {
             item("Move to start", editable && index > 0, Action::Move { card: id, to: 0 });
             item("Move to end", editable && index < last, Action::Move { card: id, to: last });
             item("Remove", editable, Action::Remove(id));
@@ -467,13 +517,21 @@ fn corner_buttons<C: Card>(
         Mode::Pick => {
             vec![(icon::LOOK, format!("Look at {name}"), Action::Look { card: id, page: card.page().page })]
         }
-        Mode::Arrange if card.is_whole_file() => {
+        Mode::Arrange | Mode::PickAndArrange if card.is_whole_file() => {
             vec![(icon::CLOSE, card.remove_label(), Action::Remove(id))]
         }
-        Mode::Arrange => vec![
-            (icon::CLOSE, card.remove_label(), Action::Remove(id)),
-            (icon::TURN, format!("Turn {name} right"), Action::TurnRight(id)),
-        ],
+        Mode::Arrange | Mode::PickAndArrange => {
+            let mut buttons = vec![
+                (icon::CLOSE, card.remove_label(), Action::Remove(id)),
+                (icon::TURN, format!("Turn {name} right"), Action::TurnRight(id)),
+            ];
+            // A double-click is two picks here, so looking needs a button.
+            if table.contents.mode == Mode::PickAndArrange && card_rect.width() >= THIRD_BUTTON_NEEDS {
+                let look = Action::Look { card: id, page: card.page().page };
+                buttons.push((icon::LOOK, format!("Look at {name}"), look));
+            }
+            buttons
+        }
     };
     let mut chosen = None;
     for (place, (glyph, label, action)) in buttons.into_iter().enumerate() {
@@ -491,12 +549,44 @@ fn corner_buttons<C: Card>(
     chosen
 }
 
+/// Paints the edges of the sheets under the first one. Returns where the first one goes.
+fn paint_sheets_below(painter: &egui::Painter, tile: Rect) -> Rect {
+    let most = SHEET_OFFSET * f32::from(SHEETS_BELOW);
+    let first = Rect::from_min_max(tile.min + vec2(0.0, most), tile.max - vec2(most, 0.0));
+    for sheet in (1..=SHEETS_BELOW).rev() {
+        let offset = SHEET_OFFSET * f32::from(sheet);
+        paint_tile(painter, first.translate(vec2(offset, -offset)), None, Stroke::new(1.0, COLORS.field));
+    }
+    first
+}
+
+/// Clicking a stack takes it apart, so only its mark picks it.
+fn stack_tick<C: Card>(
+    ui: &egui::Ui,
+    tile: Rect,
+    table: &Table<C>,
+    card: &C,
+    checked: bool,
+) -> Option<Action<C::Id>> {
+    let area = Rect::from_center_size(tick_center(tile), Vec2::splat(2.0 * TICK_RADIUS));
+    let response = ui.interact(area, ui.scope_id().with((card.id(), "tick")), Sense::CLICK);
+    let editable = table.contents.editable;
+    let label = format!("Include {}", card.name());
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, editable, checked, &label));
+    let clicked = response.on_hover_text("Put it in the PDF or leave it out").clicked();
+    (clicked && editable).then(|| Action::Select { card: card.id(), page: 0 })
+}
+
+fn tick_center(tile: Rect) -> Pos2 {
+    tile.left_top() + vec2(20.0, 20.0)
+}
+
 /// The round mark that says whether a page is picked.
 fn paint_check(ui: &egui::Ui, tile: Rect, checked: bool) {
-    let center = tile.left_top() + vec2(20.0, 20.0);
+    let center = tick_center(tile);
     let painter = ui.painter();
     if checked {
-        painter.circle(center, 12.0, COLORS.accent, Stroke::new(2.0, COLORS.on_accent));
+        painter.circle(center, TICK_RADIUS, COLORS.accent, Stroke::new(2.0, COLORS.on_accent));
         let font = theme::icons(12.0);
         painter.text(center, egui::Align2::CENTER_CENTER, icon::DONE, font, COLORS.on_accent);
     } else {

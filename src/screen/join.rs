@@ -11,7 +11,7 @@ use super::job::Work;
 use super::preview::Preview;
 use super::previews::Previews;
 use super::save::{Plan, SavePanel};
-use super::viewer::Viewer;
+use super::viewer::{Leaf, Viewer};
 use super::{
     CARD_WIDTHS, DEFAULT_CARD_WIDTH, LABEL_NEEDS, MARGIN, OPEN_SHORTCUT, SLIDER_NEEDS, dropped_files,
     invitation, side_width, undo_pressed, zoom_cards,
@@ -151,9 +151,8 @@ impl<T: JoinTask> JoinScreen<T> {
         let file = self.list.files().iter().find(|file| file.id == viewer.file);
         let open = file.is_some_and(|file| {
             let count = previews.page_count(file).and_then(Result::ok).unwrap_or(1);
-            let pages: Vec<PageChoice> =
-                (0..count).map(|page| PageChoice { page, turn: Turn::default() }).collect();
-            viewer.show(ui, file, &pages, previews)
+            let leaf = |page| Leaf { file, choice: PageChoice { page, turn: Turn::default() } };
+            viewer.show(ui, &(0..count).map(leaf).collect::<Vec<_>>(), previews)
         });
         if !open {
             self.preview.select(viewer.file, viewer.page);
@@ -252,8 +251,8 @@ impl<T: JoinTask> JoinScreen<T> {
             Some(Action::ShowInFolder(path)) => self.save.note_open_problem(&path, opener::reveal(&path)),
             Some(Action::Move { card, to }) => self.change(|list| list.move_to(card, to)),
             Some(Action::Remove(card)) => self.change(|list| list.remove(card)),
-            // Only offered for single pages.
-            Some(Action::TurnRight(_) | Action::TurnLeft(_)) | None => {}
+            // Not offered here.
+            Some(Action::TurnRight(_) | Action::TurnLeft(_) | Action::Spread(_)) | None => {}
         }
     }
 

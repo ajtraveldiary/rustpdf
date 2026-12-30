@@ -14,7 +14,7 @@ use super::paper::{A4_RATIO, paint_problem, paint_tile};
 use super::previews::Previews;
 use super::save::{Plan, SavePanel};
 use super::undo::{Undo, moved};
-use super::viewer::Viewer;
+use super::viewer::{Leaf, Viewer};
 use super::{
     CARD_WIDTHS, DEFAULT_CARD_WIDTH, MARGIN, OPEN_SHORTCUT, SLIDER_NEEDS, count_text, dropped_files,
     invitation, problem_text, side_width, undo_pressed, zoom_cards,
@@ -326,7 +326,9 @@ impl<T: PageTask> PageScreen<T> {
             return false;
         };
         let choices = pages.choices();
-        if !viewer.show(ui, &pages.file, &choices, previews) {
+        let leaves: Vec<Leaf> =
+            choices.iter().map(|choice| Leaf { file: &pages.file, choice: *choice }).collect();
+        if !viewer.show(ui, &leaves, previews) {
             if let Some(choice) = choices.get(viewer.page) {
                 self.grid.focus(choice.page);
             }
@@ -434,7 +436,7 @@ impl<T: PageTask> PageScreen<T> {
             Action::Remove(card) => pages.remove(card),
             Action::TurnRight(card) => pages.turn(card, Turn::right),
             Action::TurnLeft(card) => pages.turn(card, Turn::left),
-            Action::Select { .. } | Action::ShowInFolder(_) => return,
+            Action::Select { .. } | Action::ShowInFolder(_) | Action::Spread(_) => return,
         }
         self.save.work_changed();
         ui.ctx().request_repaint();

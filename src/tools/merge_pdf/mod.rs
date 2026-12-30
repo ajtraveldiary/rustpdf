@@ -1,9 +1,6 @@
 //! Joins PDFs into one without flattening them: page contents are copied as they are.
 
-mod forms;
-mod layers;
 mod merge;
-mod outlines;
 
 use std::path::{Path, PathBuf};
 

@@ -4,10 +4,12 @@ use std::path::Path;
 
 use eframe::egui::{self, Align2, Response, Sense, vec2};
 
+use crate::closing::Closing;
 use crate::drop_hint;
 use crate::home::Home;
 use crate::recent::RecentFiles;
 use crate::theme::{self, COLORS, icon};
+use crate::tools::scan_to_pdf::ScanToPdfTool;
 use crate::tools::{self, Tool};
 
 const SIDEBAR_WIDTH: f32 = 216.0;
@@ -29,12 +31,23 @@ pub struct ToolkitApp {
     screen: Screen,
     home: Home,
     recent: RecentFiles,
+    closing: Closing,
 }
 
 impl ToolkitApp {
     pub fn new(ctx: &egui::Context, recent: RecentFiles) -> Self {
+        Self::with_scan_tool(ctx, recent, ScanToPdfTool::default())
+    }
+
+    pub fn with_scan_tool(ctx: &egui::Context, recent: RecentFiles, scan: ScanToPdfTool) -> Self {
         theme::install(ctx);
-        Self { tools: tools::all(), screen: Screen::Home, home: Home::default(), recent }
+        Self {
+            tools: tools::all(scan),
+            screen: Screen::Home,
+            home: Home::default(),
+            recent,
+            closing: Closing::default(),
+        }
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui, narrow: bool) {
@@ -82,6 +95,13 @@ impl eframe::App for ToolkitApp {
         let dropped = ui.input(|input| input.raw.dropped_files.first().map(|file| file.path().to_path_buf()));
         if let Some(path) = dropped.filter(|_| self.screen == Screen::Home) {
             self.screen = Screen::Tool(self.tool_for(Some(&path)));
+        }
+        let unsaved = self.tools.iter().enumerate().find_map(|(index, tool)| Some((index, tool.unsaved()?)));
+        if self.closing.asks(ui.ctx(), unsaved.map(|(_, reason)| reason))
+            && let Some((tool, _)) = unsaved
+        {
+            // Behind the question is what it is about.
+            self.screen = Screen::Tool(tool);
         }
         let narrow = ui.available_width() < NARROW_WINDOW;
         egui::Panel::left("sidebar")

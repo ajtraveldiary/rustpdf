@@ -54,9 +54,11 @@ pub mod icon {
     pub const CAMERA: &str = "\u{E722}";
     pub const SHRINK: &str = "\u{E73F}";
     pub const UNLOCK: &str = "\u{E785}";
-    pub const ALL: [&str; 25] = [
+    pub const SCAN: &str = "\u{E8FE}";
+    pub const REFRESH: &str = "\u{E72C}";
+    pub const ALL: [&str; 27] = [
         HOME, PDF, LOOK, CLEAR, ADD, CLOSE, PREVIOUS, NEXT, BACK, LOCK, WARNING, DONE, UNDO, SORT, FOLDER,
-        OPEN, DOCUMENTS, TURN, FEWER, CUT, PAGES, PICTURES, CAMERA, SHRINK, UNLOCK,
+        OPEN, DOCUMENTS, TURN, FEWER, CUT, PAGES, PICTURES, CAMERA, SHRINK, UNLOCK, SCAN, REFRESH,
     ];
 }
 
@@ -109,6 +111,7 @@ pub mod tool_color {
     pub const ORANGE: Color32 = Color32::from_rgb(0xE8, 0x71, 0x0A);
     pub const TEAL: Color32 = Color32::from_rgb(0x12, 0x9E, 0xAF);
     pub const YELLOW: Color32 = Color32::from_rgb(0xE3, 0x9B, 0x00);
+    pub const PINK: Color32 = Color32::from_rgb(0xD0, 0x18, 0x84);
 }
 
 pub fn medium(size: f32) -> FontId {
@@ -367,6 +370,40 @@ pub fn checkbox(ui: &mut egui::Ui, checked: &mut bool, label: &str, enabled: boo
         ui.add_enabled(enabled, egui::Checkbox::new(checked, label))
     })
     .inner
+}
+
+/// Enough to open a list of ten without scrolling.
+const LONGEST_LIST: f32 = 400.0;
+
+/// A list that opens to choose one thing from. Returns whether another one was chosen.
+pub fn dropdown<T: PartialEq + Clone>(
+    ui: &mut egui::Ui,
+    label: &str,
+    value: &mut T,
+    choices: &[(T, String)],
+    enabled: bool,
+) -> bool {
+    let before = value.clone();
+    let shown = choices.iter().find(|(choice, _)| choice == value).map_or("", |(_, name)| name.as_str());
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 4.0;
+        let label_response = ui.colored_label(COLORS.muted, label);
+        ui.add_enabled_ui(enabled, |ui| {
+            ui.spacing_mut().interact_size.y = BUTTON_HEIGHT;
+            ui.visuals_mut().widgets.inactive.bg_stroke.color = COLORS.field;
+            let list = egui::ComboBox::from_id_salt(label)
+                .width(ui.available_width())
+                .height(LONGEST_LIST)
+                .truncate();
+            let list = list.selected_text(shown).show_ui(ui, |ui| {
+                for (choice, name) in choices {
+                    ui.selectable_value(value, choice.clone(), name);
+                }
+            });
+            list.response.labelled_by(label_response.id);
+        });
+    });
+    before != *value
 }
 
 /// A whole number with a button on either side to change it.

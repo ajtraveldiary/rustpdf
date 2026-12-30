@@ -28,6 +28,12 @@ impl<T: PartialEq> Undo<T> {
         }
     }
 
+    /// Changes what is there now and at every earlier step, so that undo doesn't take it back.
+    pub fn change_all(&mut self, change: impl Fn(&T) -> T) {
+        self.now = change(&self.now);
+        self.earlier = self.earlier.iter().map(change).collect();
+    }
+
     pub fn can_undo(&self) -> bool {
         !self.earlier.is_empty()
     }

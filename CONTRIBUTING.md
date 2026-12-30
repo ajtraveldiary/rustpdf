@@ -64,17 +64,23 @@ subject doesn't make it clear.
 | `build.rs` | Puts the icon in the program file |
 | `assets/icon/` | The icon. `icon.png` and `icon.ico` are drawn from `icon.svg`, and from `icon-small.svg` for 32 pixels and less |
 | `src/app.rs` | The window: the list on the left and the chosen screen |
+| `src/closing.rs` | Asks before the window closes, if that would lose work |
 | `src/home.rs` | Home |
 | `src/recent.rs` | The list of files made lately |
+| `src/folders.rs` | Where the user's documents are |
 | `src/theme.rs` | Shared colours, fonts, icons and buttons |
 | `src/tools/mod.rs` | The `Tool` trait and the list of tools |
 | `src/tools/<tool>/` | One tool: its words and choices in `mod.rs`, its work in the other files |
 | `src/pdf/` | What tools share for reading, changing, drawing and saving PDFs. Needs no window |
+| `src/pdf/merger/` | Puts pages of several PDFs in one, with their forms, layers and bookmarks |
+| `src/scanner/` | Scanners: what they can do, and scanning. `wia.rs` is the only file that talks to Windows about them |
 | `src/screen/join.rs` | The screen for tools that join files into one PDF |
 | `src/screen/pages.rs` | The screen for tools that work on the pages of one PDF |
 | `src/screen/` | The parts of those screens: the grid, previews, saving, undo |
 | `tests/merge_pdf.rs`, `page_tools.rs`, `pictures.rs`, `compress.rs` | Tests that make real files |
 | `tests/merge_pdf_ui.rs`, `tools_ui.rs` | Tests that use the whole app without opening a window |
+| `tests/scan_to_pdf.rs` | Both kinds of test for Scan to PDF, with a pretend scanner |
+| `tests/real_scanner.rs` | Uses the scanner on your PC, only when asked for |
 | `tests/common/` | Builds small PDFs, and drives the window |
 
 Most files start with a `//!` line that says what they are for.
@@ -98,6 +104,12 @@ Test new behaviour at the lowest level that shows it:
 - **What ends up in the file:** the test file of that tool, such as `tests/compress.rs`.
 - **What the user sees and does:** `tests/tools_ui.rs`, or `tests/merge_pdf_ui.rs` for Merge PDF.
 
+After changing `src/scanner/wia.rs`, also try a real scanner. This scans one page from each place that has paper:
+
+```powershell
+cargo test --test real_scanner -- --ignored --nocapture --test-threads=1
+```
+
 Name a test after the behaviour, such as `a_file_is_never_replaced_without_asking`. For a bug, first write a test
 that fails because of it. Build PDFs with `TestPdf` and write files only to a `TempDir`.
 
@@ -107,7 +119,8 @@ that fails because of it. Build PDFs with `TestPdf` and write files only to a `T
    so it can be tested without a window.
 2. In its `mod.rs`, describe the tool with one of the two shared screens: implement `JoinTask` from
    `src/screen/join.rs` if it joins files, or `PageTask` from `src/screen/pages.rs` if it works on one PDF.
-   `src/tools/organize_pdf/mod.rs` is a short example. A tool that fits neither can implement `Tool` itself.
+   `src/tools/organize_pdf/mod.rs` is a short example. A tool that fits neither can implement `Tool` itself, as
+   `src/tools/scan_to_pdf/` does.
 3. In `src/tools/mod.rs`, add `pub mod rotate_pdf;` and one line to the list in `all()`.
 4. Describe the tool in the [README](README.md).
 

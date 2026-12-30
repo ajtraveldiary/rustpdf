@@ -14,6 +14,7 @@ Home lists the tools and the last eight files you made. That list is kept only o
 | [Organize pages](#organize-pages) | Moves, turns and removes pages |
 | [Compress PDF](#compress-pdf) | Makes a PDF smaller |
 | [Images to PDF](#images-to-pdf) | Puts photos and scans on pages |
+| [Scan to PDF](#scan-to-pdf) | Scans paper, and combines the scans with pages of PDFs |
 | [PDF to images](#pdf-to-images) | Saves pages as PNG or JPG |
 | [Remove password](#remove-password) | Saves an unlocked copy, if you know the password |
 
@@ -107,6 +108,27 @@ brings all pages within your limit.
 
 Takes JPG and PNG, one on each page, on A4 or on pages with the shape of the image. Photos keep their full quality
 and are turned the way they were taken. What the camera stored beside the photo, such as the place, is left out.
+
+### Scan to PDF
+
+Works with any scanner that Windows lists under Printers & scanners. Choose the scanner, where the paper is, the page
+size, the colour and the resolution, then scan. Only what your scanner can do is offered, up to 600 dots per inch.
+
+Every scan adds its pages at the end. PDFs can be added too: each stays together as a stack until you click it, which
+turns it into its pages. Undo makes it a stack again.
+
+- **Leave out:** click a page, or the tick on a stack. What is dimmed is not saved. Shift+click does a whole range.
+- **Rearrange:** drag pages and stacks.
+- **Turn, look closer, remove:** use the buttons on a page, or right-click it.
+
+Save puts everything that is not left out in one new PDF, in the order you see. Scans get the size of the paper.
+Pages of PDFs are copied as they are. When pages are left out, the same things are left out as in Split PDF.
+
+Scans are kept only until you close the app, which asks first if they are not saved. They stay when you use another
+tool. If the app or Windows crashes, they can be left in `%TEMP%`, in a folder that starts with `toolkit scans`.
+
+Stop scanning lets the feeder finish the page it is on. If the scanner stops halfway, for example because paper is
+stuck, the pages that were already scanned are kept.
 
 ### PDF to images
 

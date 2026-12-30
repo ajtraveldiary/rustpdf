@@ -1,8 +1,11 @@
 pub mod app;
+mod closing;
 mod drop_hint;
+mod folders;
 mod home;
 pub mod pdf;
 pub mod recent;
+pub mod scanner;
 mod screen;
 pub mod theme;
 pub mod tools;
