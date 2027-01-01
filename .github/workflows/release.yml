@@ -52,6 +52,13 @@ jobs:
           rustup update stable --no-self-update
           rustup default stable
       - run: cargo build --locked --release
+      - name: It runs on a PC without Visual C++
+        shell: bash
+        run: |
+          if grep -qia "vcruntime140" target/release/toolkit.exe; then
+            echo "::error::toolkit.exe needs vcruntime140.dll, which many PCs don't have."
+            exit 1
+          fi
       # The app looks for a file with exactly this name.
       - name: Publish
         shell: bash
