@@ -20,7 +20,7 @@ use crate::folders;
 use crate::pdf::render::is_pdf;
 use crate::pdf::{PageChoice, Turn, check_output_is_not_an_input};
 use crate::recent::RecentFiles;
-use crate::scanner::{ScanError, Scanners, WindowsScanners};
+use crate::scanner::{ScanError, Scanners, Whites, WindowsScanners};
 use crate::screen::grid::{Action, Card, Contents, Grid, Mode};
 use crate::screen::job::{Done, Work};
 use crate::screen::previews::Previews;
@@ -58,7 +58,7 @@ pub struct ScanToPdfTool {
 
 impl Default for ScanToPdfTool {
     fn default() -> Self {
-        Self::new(Arc::new(WindowsScanners), &folders::documents())
+        Self::new(Arc::new(WindowsScanners), &folders::documents(), Whites::of_this_user())
     }
 }
 
@@ -128,11 +128,11 @@ impl Tool for ScanToPdfTool {
 
 impl ScanToPdfTool {
     /// New files go in `folder`, unless a PDF is added first: then they go beside it.
-    pub fn new(scanners: Arc<dyn Scanners>, folder: &Path) -> Self {
+    pub fn new(scanners: Arc<dyn Scanners>, folder: &Path, whites: Whites) -> Self {
         let mut save = SavePanel::named("scan");
         save.suggest_folder(folder);
         Self {
-            scanner: ScannerPanel::new(scanners),
+            scanner: ScannerPanel::new(scanners, whites),
             desk: Desk::default(),
             previews: None,
             grid: Grid::default(),

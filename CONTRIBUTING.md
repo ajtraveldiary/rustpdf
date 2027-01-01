@@ -67,13 +67,14 @@ subject doesn't make it clear.
 | `src/closing.rs` | Asks before the window closes, if that would lose work |
 | `src/home.rs` | Home |
 | `src/recent.rs` | The list of files made lately |
+| `src/store.rs` | Reads and saves the small files in which the app remembers things |
 | `src/folders.rs` | Where the user's documents are |
 | `src/theme.rs` | Shared colours, fonts, icons and buttons |
 | `src/tools/mod.rs` | The `Tool` trait and the list of tools |
 | `src/tools/<tool>/` | One tool: its words and choices in `mod.rs`, its work in the other files |
 | `src/pdf/` | What tools share for reading, changing, drawing and saving PDFs. Needs no window |
 | `src/pdf/merger/` | Puts pages of several PDFs in one, with their forms, layers and bookmarks |
-| `src/scanner/` | Scanners: what they can do, and scanning. `wia.rs` is the only file that talks to Windows about them |
+| `src/scanner/` | Scanners: what they can do, and scanning. `wia.rs` is the only file that talks to Windows about them, and `white.rs` makes paper white |
 | `src/screen/join.rs` | The screen for tools that join files into one PDF |
 | `src/screen/pages.rs` | The screen for tools that work on the pages of one PDF |
 | `src/screen/` | The parts of those screens: the grid, previews, saving, undo |

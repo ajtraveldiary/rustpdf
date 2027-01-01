@@ -5,13 +5,24 @@ use std::sync::Arc;
 
 use eframe::egui;
 
-use super::scanning::{Answer, ScanJob, Storage};
+use super::scanning::{Answer, Measuring, ScanJob, Storage};
 use crate::scanner::{
-    Abilities, ColorMode, PaperSize, PaperSource, ScanError, ScannedPage, Scanner, Scanners, Settings,
+    Abilities, ColorMode, PaperSize, PaperSource, ScanError, ScannedPage, Scanner, Scanners, Settings, White,
+    Whites,
 };
 use crate::theme::{self, COLORS, icon};
 
 const ROW_GAP: f32 = 10.0;
+
+/// Teaching the app what white looks like on the chosen scanner.
+#[derive(Default)]
+enum Calibration {
+    #[default]
+    Off,
+    /// The user is putting in a blank sheet.
+    Preparing,
+    Measuring(Measuring),
+}
 
 pub struct ScannerPanel {
     scanners: Arc<dyn Scanners>,
@@ -21,6 +32,8 @@ pub struct ScannerPanel {
     abilities: Answer<Abilities>,
     settings: Settings,
     running: Option<ScanJob>,
+    whites: Whites,
+    calibration: Calibration,
     /// Scans started so far, to keep their files apart.
     started: usize,
     /// Pages scanned so far, to number them.
@@ -29,7 +42,7 @@ pub struct ScannerPanel {
 }
 
 impl ScannerPanel {
-    pub fn new(scanners: Arc<dyn Scanners>) -> Self {
+    pub fn new(scanners: Arc<dyn Scanners>, whites: Whites) -> Self {
         Self {
             scanners,
             list: Answer::default(),
@@ -37,6 +50,8 @@ impl ScannerPanel {
             abilities: Answer::default(),
             settings: Settings::default(),
             running: None,
+            whites,
+            calibration: Calibration::Off,
             started: 0,
             scanned: 0,
             problem: None,
@@ -48,7 +63,11 @@ impl ScannerPanel {
     }
 
     pub fn is_ready(&self) -> bool {
-        self.running.is_none() && self.scanner().is_some() && self.abilities.known().is_some()
+        self.is_idle() && self.scanner().is_some() && self.abilities.known().is_some()
+    }
+
+    fn is_idle(&self) -> bool {
+        self.running.is_none() && matches!(self.calibration, Calibration::Off)
     }
 
     /// Takes in answers. Returns the pages that have come in.
@@ -58,6 +77,7 @@ impl ScannerPanel {
         {
             self.settings = self.settings.fitted(abilities);
         }
+        self.take_in_white();
         let Some(news) = self.running.as_ref().map(ScanJob::news) else {
             return Vec::new();
         };
@@ -81,7 +101,47 @@ impl ScannerPanel {
         self.started += 1;
         let storage =
             Storage { folder: folder.join(self.started.to_string()), first_number: self.scanned + 1 };
-        self.running = Some(ScanJob::start(ctx, self.scanners.clone(), scanner, self.settings, storage));
+        let white = self.white();
+        let scanners = self.scanners.clone();
+        self.running = Some(ScanJob::start(ctx, scanners, scanner, self.settings, white, storage));
+    }
+
+    /// What white looks like where the paper comes from now, if that was measured.
+    fn white(&self) -> Option<White> {
+        self.whites.get(&self.chosen, self.settings.source)
+    }
+
+    fn take_in_white(&mut self) {
+        let Calibration::Measuring(measuring) = &mut self.calibration else {
+            return;
+        };
+        let has_answer = measuring.white.update();
+        if measuring.is_stopping() {
+            if has_answer || measuring.is_stuck() {
+                self.calibration = Calibration::Off;
+            }
+            return;
+        }
+        if !has_answer {
+            return;
+        }
+        match std::mem::take(&mut measuring.white) {
+            Answer::Known(white) => {
+                self.calibration = Calibration::Off;
+                self.set_white(Some(white));
+            }
+            Answer::Failed(problem) => {
+                // The sheet can be put in better, and tried again.
+                self.calibration = Calibration::Preparing;
+                self.problem = Some(problem);
+            }
+            Answer::NotAsked | Answer::Waiting(_) => {}
+        }
+    }
+
+    fn set_white(&mut self, white: Option<White>) {
+        let result = self.whites.set(&self.chosen, self.settings.source, white);
+        self.problem = result.err().map(|error| format!("This could not be saved for next time: {error}"));
     }
 
     pub fn say(&mut self, problem: String) {
@@ -92,10 +152,13 @@ impl ScannerPanel {
     pub fn show(&mut self, ui: &mut egui::Ui, enabled: bool) -> bool {
         self.keep_asking(ui.ctx());
         ui.spacing_mut().item_spacing.y = ROW_GAP;
-        let can_change = enabled && self.running.is_none();
+        let can_change = enabled && self.is_idle();
         self.scanner_row(ui, can_change);
         if self.scanner().is_some() {
             self.settings(ui, can_change);
+        }
+        if self.scanner().is_some() && self.abilities.known().is_some() {
+            self.calibration(ui, enabled && self.running.is_none());
         }
         let has_scanner = self.scanner().is_some();
         let start = match &mut self.running {
@@ -225,6 +288,72 @@ impl ScannerPanel {
             self.problem = None;
         }
     }
+
+    /// One line that says whether white is known, and how to teach it.
+    fn calibration(&mut self, ui: &mut egui::Ui, enabled: bool) {
+        match &mut self.calibration {
+            Calibration::Off => {
+                let is_known = self.white().is_some();
+                let text = if is_known { "White is calibrated" } else { "Paper looks tinted?" };
+                line(ui, text, |ui| {
+                    let calibrate = if is_known { "Redo" } else { "Calibrate" };
+                    if theme::text_button(ui, calibrate, enabled).clicked() {
+                        self.problem = None;
+                        self.calibration = Calibration::Preparing;
+                    }
+                    if is_known && theme::text_button(ui, "Reset", enabled).clicked() {
+                        self.set_white(None);
+                    }
+                });
+            }
+            Calibration::Preparing => {
+                let place = if self.settings.source.is_feeder() { "in the feeder" } else { "on the glass" };
+                ui.label(format!("Put a blank white sheet {place}."));
+                line(ui, "", |ui| {
+                    if theme::text_button(ui, "Scan the sheet", enabled).clicked() {
+                        self.measure(ui.ctx());
+                    }
+                    if theme::text_button(ui, "Cancel", enabled).clicked() {
+                        self.problem = None;
+                        self.calibration = Calibration::Off;
+                    }
+                });
+            }
+            Calibration::Measuring(measuring) if measuring.is_stopping() => waiting(ui, "Stopping…"),
+            Calibration::Measuring(measuring) => {
+                line(ui, "Measuring white…", |ui| {
+                    if theme::text_button(ui, "Cancel", true).clicked() {
+                        measuring.stop();
+                    }
+                    ui.spinner();
+                });
+            }
+        }
+    }
+
+    fn measure(&mut self, ctx: &egui::Context) {
+        let (Some(scanner), Some(abilities)) = (self.scanner().cloned(), self.abilities.known()) else {
+            return;
+        };
+        // Only colour shows a tint.
+        let settings = Settings { color: ColorMode::Color, ..self.settings }.fitted(abilities);
+        self.problem = None;
+        self.calibration =
+            Calibration::Measuring(Measuring::start(ctx, self.scanners.clone(), scanner, settings));
+    }
+}
+
+/// A line with buttons at its end. `add_buttons` starts with the last one.
+fn line(ui: &mut egui::Ui, text: &str, add_buttons: impl FnOnce(&mut egui::Ui)) {
+    ui.horizontal(|ui| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            add_buttons(ui);
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.add(egui::Label::new(egui::RichText::new(text).color(COLORS.muted)).truncate());
+            });
+        });
+    });
 }
 
 fn progress(ui: &mut egui::Ui, job: &mut ScanJob, page: usize) {

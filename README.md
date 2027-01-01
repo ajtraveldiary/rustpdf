@@ -127,6 +127,11 @@ Pages of PDFs are copied as they are. When pages are left out, the same things a
 Scans are kept only until you close the app, which asks first if they are not saved. They stay when you use another
 tool. If the app or Windows crashes, they can be left in `%TEMP%`, in a folder that starts with `toolkit scans`.
 
+If white paper comes out grey or tinted, click Calibrate and scan one blank white sheet. The app measures the colour of
+that sheet, and makes it pure white in every scan after that. The glass and the feeder are measured separately, because
+they can differ. What was measured is kept only on this PC, in `%LOCALAPPDATA%\Toolkit\white.tsv`; Reset forgets it.
+Tints and marks lighter than your paper become white too.
+
 Stop scanning lets the feeder finish the page it is on. If the scanner stops halfway, for example because paper is
 stuck, the pages that were already scanned are kept.
 

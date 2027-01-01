@@ -22,7 +22,7 @@ use toolkit::app::ToolkitApp;
 use toolkit::pdf::{IfTaken, PageChoice, PdfError, Progress, Turn};
 use toolkit::scanner::{
     Abilities, ColorMode, Deliver, PaperSource, Picture, ScanError, ScannedPage, Scanner, Scanners, Settings,
-    Tray, save_page,
+    Tray, Whites, save_page,
 };
 use toolkit::tools::scan_to_pdf::{Assembled, Part, ScanToPdfTool, assemble};
 use window::{buttons, click, drop_on, has_button, open_app_to_scan, wait_until};
@@ -41,7 +41,7 @@ fn bmp(page: impl Into<image::DynamicImage>) -> Vec<u8> {
 
 fn scanned(dir: &TempDir, number: usize, color: ColorMode) -> ScannedPage {
     let picture = Picture { bmp: bmp(RgbImage::from_pixel(A4.0, A4.1, RED)), dots_per_inch: 100 };
-    save_page(&picture, color, dir.path(), number).unwrap()
+    save_page(&picture, color, None, dir.path(), number).unwrap()
 }
 
 fn scan(page: ScannedPage) -> Part {
@@ -146,7 +146,7 @@ fn a_black_and_white_scan_looks_the_same_in_the_pdf() {
     // Not a whole number of bytes wide, with a dark upper left corner.
     let sheet = GrayImage::from_fn(101, 99, |x, y| Luma([if x < 50 && y < 50 { 10 } else { 240 }]));
     let sheet = Picture { bmp: bmp(sheet), dots_per_inch: 100 };
-    let sheet = save_page(&sheet, ColorMode::BlackAndWhite, dir.path(), 1).unwrap();
+    let sheet = save_page(&sheet, ColorMode::BlackAndWhite, None, dir.path(), 1).unwrap();
 
     let (doc, _) = make(&dir, &[], &[scan(sheet)]).unwrap();
 
@@ -203,6 +203,8 @@ fn an_original_is_never_replaced() {
 #[derive(Default)]
 struct Pretend {
     pages: usize,
+    /// The colour of its pages, or else red.
+    paper: Mutex<Option<Rgb<u8>>>,
     problem: Mutex<Option<ScanError>>,
     is_missing: AtomicBool,
     /// Goes on until it is stopped.
@@ -242,8 +244,9 @@ impl Scanners for Pretend {
         mut deliver: Deliver,
     ) -> Result<(), ScanError> {
         self.used.lock().unwrap().push(settings);
+        let paper = self.paper.lock().unwrap().unwrap_or(RED);
         for _ in 0..self.pages {
-            deliver(Picture { bmp: bmp(RgbImage::from_pixel(A4.0, A4.1, RED)), dots_per_inch: 100 })?;
+            deliver(Picture { bmp: bmp(RgbImage::from_pixel(A4.0, A4.1, paper)), dots_per_inch: 100 })?;
         }
         while self.is_endless && !stop.load(Relaxed) {
             std::thread::sleep(Duration::from_millis(5));
@@ -260,7 +263,8 @@ impl Scanners for Pretend {
 
 /// Opens the tool, with files going to `dir`.
 fn open(scanner: &Arc<Pretend>, dir: &TempDir) -> App {
-    let mut app = open_app_to_scan(ScanToPdfTool::new(scanner.clone(), dir.path()));
+    let whites = Whites::load(dir.path().join("white.tsv"));
+    let mut app = open_app_to_scan(ScanToPdfTool::new(scanner.clone(), dir.path(), whites));
     click(&mut app, "Scan to PDF: Scan, add PDFs, combine");
     app
 }
@@ -361,6 +365,69 @@ fn the_scanner_gets_the_settings_that_were_chosen() {
     let expected =
         [(PaperSource::Glass, ColorMode::BlackAndWhite, 200), (PaperSource::Feeder, ColorMode::Gray, 200)];
     assert_eq!(used, expected);
+}
+
+/// The middle of the first page in the PDF that was saved.
+fn middle_of_first_page(dir: &TempDir) -> [u8; 3] {
+    let doc = Document::load(dir.path().join("scan.pdf")).unwrap();
+    let page = image::load_from_memory(&picture(&doc, 1).unwrap().content).unwrap().into_rgb8();
+    page.get_pixel(page.width() / 2, page.height() / 2).0
+}
+
+#[test]
+fn a_blank_sheet_teaches_the_app_what_white_is() {
+    let dir = TempDir::new().unwrap();
+    let paper = Mutex::new(Some(Rgb([231, 226, 239])));
+    let scanner = Arc::new(Pretend { pages: 1, paper, ..Pretend::default() });
+    let mut app = open_ready(&scanner, &dir);
+
+    click(&mut app, "Calibrate");
+    assert!(app.query_by_label("Put a blank white sheet on the glass.").is_some());
+    click(&mut app, "Scan the sheet");
+    wait_until(&mut app, |app| app.query_by_label("White is calibrated").is_some());
+    assert!(!has_button(&app, "1. Scan 1"), "the blank sheet is not a page");
+    drop(app);
+
+    // It is still known the next time.
+    let mut app = open_ready(&scanner, &dir);
+    click(&mut app, "Start scanning");
+    wait_until(&mut app, |app| has_button(app, "Save 1 page"));
+    save(&mut app, "Save 1 page");
+    assert_eq!(middle_of_first_page(&dir), [255; 3]);
+
+    click(&mut app, "Reset");
+    assert!(has_button(&app, "Calibrate"));
+}
+
+#[test]
+fn a_sheet_that_is_not_white_teaches_nothing() {
+    let dir = TempDir::new().unwrap();
+    let mut app = open_ready(&Arc::new(Pretend { pages: 1, ..Pretend::default() }), &dir);
+
+    click(&mut app, "Calibrate");
+    click(&mut app, "Scan the sheet");
+    wait_until(&mut app, |app| app.query_by_label_contains("not blank and white").is_some());
+
+    assert!(has_button(&app, "Scan the sheet"), "it can be tried again");
+    click(&mut app, "Cancel");
+    assert!(has_button(&app, "Calibrate") && has_button(&app, "Start scanning"));
+}
+
+#[test]
+fn calibrating_can_be_cancelled_halfway() {
+    let dir = TempDir::new().unwrap();
+    let scanner = Arc::new(Pretend { is_endless: true, pages_after_stop: 2, ..Pretend::default() });
+    let mut app = open_ready(&scanner, &dir);
+
+    click(&mut app, "Calibrate");
+    click(&mut app, "Scan the sheet");
+    click(&mut app, "Cancel");
+
+    assert!(app.query_by_label("Stopping…").is_some());
+    assert!(!has_button(&app, "Start scanning"), "the scanner is still busy");
+    wait_until(&mut app, |app| has_button(app, "Calibrate"));
+    assert!(scanner.was_stopped.load(Relaxed));
+    assert!(has_button(&app, "Start scanning"));
 }
 
 #[test]

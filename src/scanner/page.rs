@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use image::{DynamicImage, GrayImage, ImageError, ImageFormat, Luma};
 use jpeg_encoder::ColorType;
 
-use super::{ColorMode, Picture, ScanError};
+use super::{ColorMode, Picture, ScanError, White};
 use crate::pdf::pictures::{jpeg, rgb_jpeg};
 
 /// High enough that small print stays clear.
@@ -26,20 +26,21 @@ pub struct ScannedPage {
     pub color: ColorMode,
 }
 
-/// Stores a page in `folder`. Scanners that can't do a colour mode themselves send another one, so it is
-/// made sure of here.
+/// Stores a page in `folder`, with paper made white if it is known what `white` looks like. Scanners that
+/// can't do a colour mode themselves send another one, so it is made sure of here.
 pub fn save_page(
     picture: &Picture,
     color: ColorMode,
+    white: Option<White>,
     folder: &Path,
     number: usize,
 ) -> Result<ScannedPage, ScanError> {
-    let page = image::load_from_memory_with_format(&picture.bmp, ImageFormat::Bmp)
-        .map_err(|_| ScanError::Unreadable)?;
+    let page = picture.read()?;
     let (width, height) = (page.width(), page.height());
-    if width == 0 || height == 0 || picture.dots_per_inch == 0 {
-        return Err(ScanError::Unreadable);
-    }
+    let page = match white {
+        Some(white) => white.correct(page.into_rgb8()).into(),
+        None => page,
+    };
     let path = |ending| folder.join(format!("Scan {number}.{ending}"));
     let path = match color {
         ColorMode::Color => write(path("jpg"), rgb_jpeg(&page.into_rgb8(), JPEG_QUALITY))?,
@@ -99,7 +100,7 @@ mod tests {
             (2, ColorMode::Gray, "Scan 2.jpg", false),
             (3, ColorMode::BlackAndWhite, "Scan 3.png", false),
         ] {
-            let page = save_page(&red, color, dir.path(), number).unwrap();
+            let page = save_page(&red, color, None, dir.path(), number).unwrap();
 
             assert_eq!(page.path, dir.path().join(name));
             assert_eq!((page.width, page.height, page.dots_per_inch), (30, 20, 100));
@@ -110,12 +111,26 @@ mod tests {
     }
 
     #[test]
+    fn paper_is_white_in_every_colour_mode_once_white_is_known() {
+        let dir = TempDir::new().unwrap();
+        let tinted = picture(RgbImage::from_pixel(30, 20, Rgb([231, 226, 239])));
+        let white = White::of_sheet(&tinted).unwrap();
+
+        for (number, color) in [(1, ColorMode::Color), (2, ColorMode::Gray), (3, ColorMode::BlackAndWhite)] {
+            let page = save_page(&tinted, color, Some(white), dir.path(), number).unwrap();
+
+            let page = image::open(&page.path).unwrap().into_rgb8();
+            assert!(page.pixels().all(|pixel| pixel.0 == [255; 3]), "{color:?}");
+        }
+    }
+
+    #[test]
     fn a_page_that_was_cut_off_is_refused() {
         let dir = TempDir::new().unwrap();
         let whole = picture(GrayImage::new(30, 20));
         let page = Picture { bmp: whole.bmp[..40].to_vec(), ..whole };
 
-        let result = save_page(&page, ColorMode::Gray, dir.path(), 1);
+        let result = save_page(&page, ColorMode::Gray, None, dir.path(), 1);
 
         assert!(matches!(result, Err(ScanError::Unreadable)), "{result:?}");
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);

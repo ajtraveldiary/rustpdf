@@ -34,7 +34,7 @@ fn scan(scanner: &Scanner, settings: Settings) -> Result<Vec<ScannedPage>, ScanE
     let (delivered, folder) = (pages.clone(), dir.path().to_path_buf());
     let deliver = Box::new(move |picture| {
         let mut delivered = delivered.lock().unwrap();
-        let page = save_page(&picture, settings.color, &folder, delivered.len() + 1)?;
+        let page = save_page(&picture, settings.color, None, &folder, delivered.len() + 1)?;
         delivered.push(page);
         Ok(())
     });

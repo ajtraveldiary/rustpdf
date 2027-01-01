@@ -1,11 +1,10 @@
 //! The files the tools made lately, remembered on this PC only.
 
-use std::fs;
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use tempfile::NamedTempFile;
+use crate::store;
 
 const MAX_FILES: usize = 8;
 
@@ -51,8 +50,7 @@ pub struct RecentFiles {
 impl RecentFiles {
     /// The list of the person using this PC.
     pub fn of_this_user() -> Self {
-        let folder = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
-        folder.map_or_else(Self::default, |folder| Self::load(folder.join("Toolkit").join("recent.tsv")))
+        store::of_this_user("recent.tsv").map_or_else(Self::default, Self::load)
     }
 
     pub fn load(store: PathBuf) -> Self {
@@ -107,28 +105,14 @@ impl RecentFiles {
     }
 }
 
-/// The list on disk. There being none yet is normal, and a line that makes no sense is left out.
-fn read(store: &Path) -> io::Result<Vec<RecentFile>> {
-    let bytes = match fs::read(store) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
-        result => result?,
-    };
-    let text = String::from_utf8_lossy(&bytes);
-    // Some editors start a file with this mark.
-    let text = text.trim_start_matches('\u{feff}');
-    Ok(text.lines().filter_map(RecentFile::from_line).take(MAX_FILES).collect())
+/// The list on disk. A line that makes no sense is left out.
+fn read(path: &Path) -> io::Result<Vec<RecentFile>> {
+    Ok(store::read(path)?.lines().filter_map(RecentFile::from_line).take(MAX_FILES).collect())
 }
 
-/// Replaces the list in one go, so a crash never leaves half of it.
-fn save(store: &Path, files: &[RecentFile]) -> io::Result<()> {
-    let folder = store.parent().unwrap_or(Path::new("."));
-    fs::create_dir_all(folder)?;
+fn save(path: &Path, files: &[RecentFile]) -> io::Result<()> {
     let text: String = files.iter().filter_map(RecentFile::to_line).collect();
-    let mut file = NamedTempFile::new_in(folder)?;
-    file.write_all(text.as_bytes())?;
-    file.as_file().sync_all()?;
-    file.persist(store).map_err(|error| error.error)?;
-    Ok(())
+    store::save(path, &text)
 }
 
 fn now() -> u64 {
@@ -151,6 +135,8 @@ fn age_text(seconds: u64) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use tempfile::TempDir;
 
     use super::*;

@@ -7,5 +7,6 @@ pub mod pdf;
 pub mod recent;
 pub mod scanner;
 mod screen;
+mod store;
 pub mod theme;
 pub mod tools;

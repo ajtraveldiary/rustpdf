@@ -1,15 +1,18 @@
 //! Getting pages from a scanner. Nothing here needs a window.
 
 mod page;
+mod white;
 mod wia;
 
 use std::io;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
+use image::{DynamicImage, ImageFormat};
 use thiserror::Error;
 
 pub use self::page::{ScannedPage, save_page};
+pub use self::white::{White, Whites};
 pub use self::wia::WindowsScanners;
 
 /// Pictures with more than this would take hundreds of megabytes each.
@@ -29,6 +32,12 @@ pub enum PaperSource {
     Glass,
     Feeder,
     FeederBothSides,
+}
+
+impl PaperSource {
+    pub fn is_feeder(self) -> bool {
+        self != Self::Glass
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -138,6 +147,15 @@ pub struct Picture {
     pub dots_per_inch: u32,
 }
 
+impl Picture {
+    fn read(&self) -> Result<DynamicImage, ScanError> {
+        let page = image::load_from_memory_with_format(&self.bmp, ImageFormat::Bmp)
+            .map_err(|_| ScanError::Unreadable)?;
+        let is_empty = page.width() == 0 || page.height() == 0 || self.dots_per_inch == 0;
+        if is_empty { Err(ScanError::Unreadable) } else { Ok(page) }
+    }
+}
+
 /// Takes in each page as it arrives. An error stops the scan.
 pub type Deliver = Box<dyn FnMut(Picture) -> Result<(), ScanError> + Send>;
 
@@ -178,6 +196,8 @@ pub enum ScanError {
     NoPage,
     #[error("The scanner sent a page that can't be read. Scan it again.")]
     Unreadable,
+    #[error("That sheet is not blank and white. Put in a clean white one, then try again.")]
+    NotBlank,
     #[error("A scanned page could not be stored: {0}")]
     Store(io::Error),
     #[error("The scanner reported a problem: {0}")]
