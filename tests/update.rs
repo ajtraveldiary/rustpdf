@@ -144,14 +144,18 @@ fn a_download_can_be_cancelled() {
     let dir = TempDir::new().unwrap();
     let github = GitHub::start(Sending::Endless);
     github.publish("2.0.0");
+    let files = || std::fs::read_dir(dir.path()).unwrap().count();
     let mut app = check(&github, &dir, "Version 2.0.0 is available");
 
     click(&mut app, "Update");
     assert!(app.query_by_label("Updating…").is_some());
+    wait_until(&mut app, |_| files() == 2);
     click(&mut app, "Cancel");
     wait_until(&mut app, |app| app.query_by_label("Updating…").is_none());
 
     assert!(app.query_by_label("Toolkit was not updated").is_none(), "that was the intention");
+    // The dialog doesn't wait for the other thread, which removes its file a moment later.
+    wait_until(&mut app, |_| files() == 1);
     assert_nothing_changed(dir.path());
 }
 
