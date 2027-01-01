@@ -13,6 +13,13 @@ use crate::screen::pages::{PageScreen, PageTask, Pages, Words, opening_problem};
 use crate::screen::save::Plan;
 use crate::theme::{self, icon, tool_color};
 
+/// What the levels are called, and what they mean.
+pub const LEVELS: [(Level, &str, &str); 3] = [
+    (Level::Small, "Smallest", "Images lose some detail"),
+    (Level::Balanced, "Balanced", "Good on screens and on paper"),
+    (Level::Sharp, "Sharpest", "For printing"),
+];
+
 pub type CompressPdfTool = PageScreen<Compress>;
 
 #[derive(Default)]
@@ -35,13 +42,8 @@ impl PageTask for Compress {
     }
 
     fn options(&mut self, ui: &mut egui::Ui, _pages: &mut Pages, enabled: bool) -> bool {
-        let choices = [
-            (Level::Small, "Smallest", "Images lose some detail"),
-            (Level::Balanced, "Balanced", "Good on screens and on paper"),
-            (Level::Sharp, "Sharpest", "For printing"),
-        ];
         let before = self.level;
-        for (level, title, detail) in choices {
+        for (level, title, detail) in LEVELS {
             if theme::choice(ui, self.level == level, title, detail, enabled).clicked() {
                 self.level = level;
             }
@@ -52,7 +54,9 @@ impl PageTask for Compress {
     fn plan(&self, pages: &Pages) -> Plan {
         Plan {
             ending: ".pdf",
-            action: "Compress".to_string(),
+            // The choices above are the same ones.
+            compressed: None,
+            action: "Export".to_string(),
             busy: "Compressing…",
             ready: pages.count() > 0,
             hint: opening_problem(pages),
@@ -64,18 +68,22 @@ impl PageTask for Compress {
         let level = self.level;
         Box::new(move |output, if_taken, progress| {
             let report = compress(&input, level, output, if_taken, progress)?;
-            let (before, after) = (size_text(report.before), size_text(report.after));
-            let saved = 100 - report.after * 100 / report.before.max(1);
             Ok(Done {
-                summary: format!("{after}, was {before}"),
-                note: Some(format!("{after} instead of {before}, {saved}% smaller.")),
+                summary: format!("{}, was {}", size_text(report.after), size_text(report.before)),
+                note: Some(smaller_text(report.before, report.after)),
                 warnings: report.warnings,
             })
         })
     }
 }
 
-fn size_text(bytes: u64) -> String {
+/// How much smaller a file became, from its sizes in bytes.
+pub fn smaller_text(before: u64, after: u64) -> String {
+    let saved = 100 - after * 100 / before.max(1);
+    format!("{} instead of {}, {saved}% smaller.", size_text(after), size_text(before))
+}
+
+pub fn size_text(bytes: u64) -> String {
     const KB: f64 = 1024.0;
     let kilobytes = bytes as f64 / KB;
     match kilobytes {

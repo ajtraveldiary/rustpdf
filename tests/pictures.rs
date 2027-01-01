@@ -60,8 +60,8 @@ fn join(dir: &TempDir, inputs: &[PathBuf], size: PageSize) -> PathBuf {
 }
 
 fn export(input: &Path, pages: &[usize], format: Format, output: &Path) -> Result<Vec<String>, PdfError> {
-    let export = Export { pages: pages.to_vec(), format, dots_per_inch: 150.0 };
-    export_pages(input, &export, output, IfTaken::Refuse, &Progress::default())
+    let export = Export { pages: pages.to_vec(), format, dots_per_inch: 150.0, compressed: None };
+    export_pages(input, &export, output, IfTaken::Refuse, &Progress::default()).map(|report| report.warnings)
 }
 
 /// The first page as it is seen, at 150 dots per inch.
@@ -225,11 +225,11 @@ fn a_huge_page_is_made_less_sharp_and_that_is_said() {
     pdf.page_mut(0).set("MediaBox", vec![0.into(), 0.into(), 14_000.into(), 200.into()]);
     let input = pdf.save(dir.path(), "poster.pdf");
     let output = dir.path().join("poster.png");
-    let export = Export { pages: vec![0], format: Format::Png, dots_per_inch: 300.0 };
+    let export = Export { pages: vec![0], format: Format::Png, dots_per_inch: 300.0, compressed: None };
 
-    let warnings = export_pages(&input, &export, &output, IfTaken::Refuse, &Progress::default()).unwrap();
+    let report = export_pages(&input, &export, &output, IfTaken::Refuse, &Progress::default()).unwrap();
 
-    assert!(warnings[0].starts_with("Page 1 is very large"), "{warnings:?}");
+    assert!(report.warnings[0].starts_with("Page 1 is very large"), "{report:?}");
     let (width, _) = image::image_dimensions(output).unwrap();
     assert!((29_000..=30_001).contains(&width), "{width}");
 }

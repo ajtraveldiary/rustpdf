@@ -29,7 +29,7 @@ impl JoinTask for Merge {
         description: "Join PDFs into one",
         add: "Add PDFs",
         invitation: "Drop PDFs here",
-        hint: "Drag them into order, then merge. Text stays selectable.",
+        hint: "Drag them into order, then export. Text stays selectable.",
         only: "only PDFs can be merged",
         one: "PDF",
         many: "PDFs",
@@ -47,8 +47,8 @@ impl JoinTask for Merge {
 
     fn action(&self, files: usize, pages: Option<usize>) -> String {
         match pages {
-            Some(pages) if files >= MIN_FILES => format!("Merge {}", page_count_text(pages)),
-            _ => "Merge PDFs".to_string(),
+            Some(pages) if files >= MIN_FILES => format!("Export {}", page_count_text(pages)),
+            _ => "Export".to_string(),
         }
     }
 

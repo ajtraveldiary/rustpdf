@@ -20,6 +20,8 @@ const SMALL_BUTTON_SIZE: f32 = 28.0;
 const ICON_SIZE: f32 = 14.0;
 const FIELD_RADIUS: u8 = 4;
 pub const FIELD_HEIGHT: f32 = 44.0;
+/// Left and right of the words in a menu.
+pub const MENU_PADDING: f32 = 12.0;
 const MEDIUM: &str = "medium";
 const ICONS: &str = "icons";
 
@@ -53,9 +55,10 @@ pub mod icon {
     pub const CAMERA: &str = "\u{E722}";
     pub const SHRINK: &str = "\u{E73F}";
     pub const UNLOCK: &str = "\u{E785}";
-    pub const ALL: [&str; 25] = [
+    pub const MORE: &str = "\u{E70D}";
+    pub const ALL: [&str; 26] = [
         HOME, PDF, LOOK, CLEAR, ADD, CLOSE, PREVIOUS, NEXT, BACK, LOCK, WARNING, DONE, UNDO, SORT, FOLDER,
-        OPEN, DOCUMENTS, TURN, FEWER, CUT, PAGES, PICTURES, CAMERA, SHRINK, UNLOCK,
+        OPEN, DOCUMENTS, TURN, FEWER, CUT, PAGES, PICTURES, CAMERA, SHRINK, UNLOCK, MORE,
     ];
 }
 
@@ -222,6 +225,8 @@ struct Look {
     outline: Color32,
     focus: Color32,
     sense: Sense,
+    /// Whether its left and its right end are round.
+    round: [bool; 2],
 }
 
 const FILLED: Look = Look {
@@ -229,33 +234,92 @@ const FILLED: Look = Look {
     outline: Color32::TRANSPARENT,
     focus: COLORS.ink,
     sense: CLICK_OR_KEYS,
+    round: [true, true],
 };
+const FILLED_LEFT: Look = Look { round: [true, false], ..FILLED };
+const FILLED_RIGHT: Look = Look { round: [false, true], ..FILLED };
 const OUTLINED: Look = Look {
     fills: [COLORS.surface, COLORS.hover, COLORS.tint],
     outline: COLORS.line,
     focus: COLORS.accent,
     sense: CLICK_OR_KEYS,
+    round: [true, true],
 };
 const BARE: Look = Look {
     fills: [Color32::TRANSPARENT, COLORS.hover, COLORS.tint],
     outline: Color32::TRANSPARENT,
     focus: COLORS.accent,
     sense: CLICK_OR_KEYS,
+    round: [true, true],
 };
 /// Tab and the arrow keys pass over it.
 const FLOATING: Look = Look { sense: Sense::CLICK, ..OUTLINED };
 
 /// The one button on a screen that moves the work forward. A `width` of zero fits the text.
 pub fn primary_button(ui: &mut egui::Ui, label: &str, width: f32, enabled: bool) -> Response {
+    filled(ui, label, &FILLED, width, enabled)
+}
+
+/// A primary button with an arrow at its end that opens a menu. Also returns what `menu` returned, while it
+/// is open. `menu_label` is what the arrow is called.
+pub fn split_button<R>(
+    ui: &mut egui::Ui,
+    label: &str,
+    menu_label: &str,
+    width: f32,
+    enabled: bool,
+    menu: impl FnOnce(&mut egui::Ui) -> R,
+) -> (Response, Option<R>) {
+    const GAP: f32 = 1.0;
+    let size = vec2(width, FIELD_HEIGHT);
+    ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        ui.spacing_mut().item_spacing.x = GAP;
+        let button = filled(ui, label, &FILLED_LEFT, width - FIELD_HEIGHT - GAP, enabled);
+        let arrow = RichText::new(icon::MORE).font(icons(12.0)).color(COLORS.on_accent);
+        let arrow = rounded(ui, arrow, menu_label, &FILLED_RIGHT, Vec2::splat(FIELD_HEIGHT), 0.0, enabled)
+            .on_hover_text(menu_label);
+        let menu = egui::Popup::menu(&arrow).align(egui::RectAlign::TOP_END).gap(4.0).show(|ui| {
+            ui.set_width(width - ui.spacing().menu_margin.sum().x);
+            menu(ui)
+        });
+        (button, menu.map(|menu| menu.inner))
+    })
+    .inner
+}
+
+/// One line of a menu. `detail` says in small text what it means.
+pub fn menu_item(ui: &mut egui::Ui, title: &str, detail: &str) -> Response {
+    let mut text = LayoutJob::default();
+    for (words, font, color) in [
+        (title, medium(14.0), COLORS.ink),
+        ("\n", medium(14.0), COLORS.ink),
+        (detail, FontId::proportional(12.0), COLORS.muted),
+    ] {
+        text.append(words, 0.0, egui::TextFormat::simple(font, color));
+    }
+    let response = ui
+        .scope(|ui| {
+            ui.spacing_mut().button_padding = vec2(MENU_PADDING, 8.0);
+            ui.add(egui::Button::new(text))
+        })
+        .inner;
+    let label = format!("{title}: {detail}");
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+    if response.clicked() {
+        ui.close();
+    }
+    response
+}
+
+fn filled(ui: &mut egui::Ui, label: &str, look: &Look, width: f32, enabled: bool) -> Response {
     let text = strong(label, 14.0).color(COLORS.on_accent);
     let size = vec2(width, FIELD_HEIGHT);
     if width == 0.0 {
-        return rounded(ui, text, label, &FILLED, size, 20.0, enabled);
+        return rounded(ui, text, label, look, size, 20.0, enabled);
     }
     // The text of a button wider than it follows the layout around it.
     let centered = egui::Layout::top_down(egui::Align::Center);
-    ui.allocate_ui_with_layout(size, centered, |ui| rounded(ui, text, label, &FILLED, size, 20.0, enabled))
-        .inner
+    ui.allocate_ui_with_layout(size, centered, |ui| rounded(ui, text, label, look, size, 20.0, enabled)).inner
 }
 
 /// A button for everything else. `icon` goes before the text; it can be empty.
@@ -312,7 +376,9 @@ fn rounded<'a>(
             for ((state, outline), fill) in states.into_iter().zip(look.fills) {
                 state.weak_bg_fill = fill;
                 state.bg_stroke = Stroke::new(1.0, outline);
-                state.corner_radius = CornerRadius::same((size.y / 2.0) as u8);
+                let [left, right] =
+                    look.round.map(|is_round| if is_round { (size.y / 2.0) as u8 } else { 0 });
+                state.corner_radius = CornerRadius { nw: left, sw: left, ne: right, se: right };
             }
             ui.add_enabled(enabled, button)
         })

@@ -72,7 +72,7 @@ subject doesn't make it clear.
 | `src/pdf/` | What tools share for reading, changing, drawing and saving PDFs. Needs no window |
 | `src/screen/join.rs` | The screen for tools that join files into one PDF |
 | `src/screen/pages.rs` | The screen for tools that work on the pages of one PDF |
-| `src/screen/` | The parts of those screens: the grid, previews, saving, undo |
+| `src/screen/` | The parts of those screens: the grid, previews, exporting, undo |
 | `tests/merge_pdf.rs`, `page_tools.rs`, `pictures.rs`, `compress.rs` | Tests that make real files |
 | `tests/merge_pdf_ui.rs`, `tools_ui.rs` | Tests that use the whole app without opening a window |
 | `tests/common/` | Builds small PDFs, and drives the window |

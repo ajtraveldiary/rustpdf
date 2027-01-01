@@ -5,12 +5,13 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, Color32};
 
+use super::export::compressed;
 use super::files::{FileId, FileList, InputFile};
 use super::grid::{Action, Contents, Grid, Mode};
 use super::job::Work;
 use super::preview::Preview;
 use super::previews::Previews;
-use super::save::{Plan, SavePanel};
+use super::save::{Compressed, Plan, SavePanel};
 use super::viewer::Viewer;
 use super::{
     CARD_WIDTHS, DEFAULT_CARD_WIDTH, LABEL_NEEDS, MARGIN, OPEN_SHORTCUT, SLIDER_NEEDS, dropped_files,
@@ -267,8 +268,14 @@ impl<T: JoinTask> JoinScreen<T> {
                     self.save.work_changed();
                 }
                 if let Some(order) = self.save.show(ui, window, &plan) {
-                    let files = self.list.files().iter().map(|file| file.path.clone()).collect();
-                    self.save.start(ui.ctx(), order, self.task.work(files));
+                    let files: Vec<PathBuf> =
+                        self.list.files().iter().map(|file| file.path.clone()).collect();
+                    let work = self.task.work(files.clone());
+                    let work = match order.level {
+                        Some(level) => compressed(work, level, files),
+                        None => work,
+                    };
+                    self.save.start(ui.ctx(), order, work);
                 }
             });
         let frame = egui::Frame::new().inner_margin(egui::Margin { bottom: 16, ..Default::default() });
@@ -299,7 +306,8 @@ impl<T: JoinTask> JoinScreen<T> {
             _ => Some((COLORS.warning, format!("{unopened} {} can't be opened.", T::WORDS.many))),
         };
         let action = self.task.action(files.len(), pages);
-        Plan { ending: ".pdf", action, busy: T::WORDS.busy, ready, hint }
+        let compressed = Some(Compressed::PDF);
+        Plan { ending: ".pdf", compressed, action, busy: T::WORDS.busy, ready, hint }
     }
 
     fn shortcuts(&mut self, ui: &egui::Ui, window: &eframe::Frame) {

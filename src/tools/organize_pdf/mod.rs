@@ -7,7 +7,7 @@ use crate::screen::grid::Mode;
 use crate::screen::job::{Done, Work};
 use crate::screen::page_count_text;
 use crate::screen::pages::{PageScreen, PageTask, Pages, Words, opening_problem};
-use crate::screen::save::Plan;
+use crate::screen::save::{Compressed, Plan};
 use crate::theme::{self, COLORS, icon, tool_color};
 
 pub type OrganizePdfTool = PageScreen<Organize>;
@@ -55,8 +55,13 @@ impl PageTask for Organize {
         };
         Plan {
             ending: ".pdf",
-            action: if count > 0 { format!("Save {}", page_count_text(count)) } else { "Save".to_string() },
-            busy: "Saving…",
+            compressed: Some(Compressed::PDF),
+            action: if count > 0 {
+                format!("Export {}", page_count_text(count))
+            } else {
+                "Export".to_string()
+            },
+            busy: "Exporting…",
             ready: count > 0 && is_changed,
             hint: opening_problem(pages).or(hint.map(|hint| (COLORS.muted, hint.to_string()))),
         }
