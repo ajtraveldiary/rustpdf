@@ -9,6 +9,7 @@ use eframe::egui;
 
 use crate::pdf::workers::STACK_BYTES;
 use crate::pdf::{IfTaken, PdfError, Progress};
+use crate::tools::compress_pdf::Level;
 
 /// What there is to say about a file or folder that was made.
 #[derive(Debug, Default)]
@@ -29,6 +30,8 @@ pub type Work = Box<dyn FnOnce(&Path, IfTaken, &Progress) -> Result<Done, PdfErr
 pub struct Order {
     pub output: PathBuf,
     pub if_taken: IfTaken,
+    /// How far to compress it, or `None` to keep its full quality.
+    pub level: Option<Level>,
 }
 
 pub struct Saved {
@@ -128,7 +131,7 @@ mod tests {
                 }
             })
         });
-        let order = Order { output, if_taken: IfTaken::Refuse };
+        let order = Order { output, if_taken: IfTaken::Refuse, level: None };
         let job = Job::start(egui::Context::default(), order, work);
         has_started.recv().unwrap();
 

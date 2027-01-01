@@ -44,7 +44,7 @@ impl JoinTask for ImagesToPdf {
     }
 
     fn action(&self, files: usize, _pages: Option<usize>) -> String {
-        if files > 0 { format!("Make PDF, {}", page_count_text(files)) } else { "Make PDF".to_string() }
+        if files > 0 { format!("Export {}", page_count_text(files)) } else { "Export".to_string() }
     }
 
     fn options(&mut self, ui: &mut egui::Ui, enabled: bool) -> bool {

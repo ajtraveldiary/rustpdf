@@ -11,7 +11,7 @@ use crate::screen::job::{Done, Work};
 use crate::screen::page_count_text;
 use crate::screen::pages::{PageScreen, PageTask, Pages, Words, opening_problem};
 use crate::screen::picker::PagePicker;
-use crate::screen::save::Plan;
+use crate::screen::save::{Compressed, Plan};
 use crate::theme::{self, COLORS, Stepper, icon, tool_color};
 
 pub type SplitPdfTool = PageScreen<Split>;
@@ -84,7 +84,8 @@ impl PageTask for Split {
             let hint = (parts == 1).then(|| (COLORS.muted, "That is the whole PDF in one part.".to_string()));
             return Plan {
                 ending: "",
-                action: if parts > 1 { format!("Make {parts} PDFs") } else { "Split".to_string() },
+                compressed: Some(Compressed::PDFS),
+                action: if parts > 1 { format!("Export {parts} PDFs") } else { "Export".to_string() },
                 busy: "Splitting…",
                 ready: parts > 1,
                 hint: problem.or(hint),
@@ -94,8 +95,13 @@ impl PageTask for Split {
         let hint = (picked == 0).then(|| (COLORS.muted, "Pick at least one page.".to_string()));
         Plan {
             ending: ".pdf",
-            action: if picked > 0 { format!("Save {}", page_count_text(picked)) } else { "Save".to_string() },
-            busy: "Saving…",
+            compressed: Some(Compressed::PDF),
+            action: if picked > 0 {
+                format!("Export {}", page_count_text(picked))
+            } else {
+                "Export".to_string()
+            },
+            busy: "Exporting…",
             ready: picked > 0,
             hint: problem.or(hint),
         }

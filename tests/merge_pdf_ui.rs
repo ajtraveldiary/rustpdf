@@ -87,7 +87,7 @@ fn dropped_pdfs_lie_on_the_table_in_order() {
     drop_files(&mut app, &sample_pdfs(&dir, &["a.pdf", "b.pdf", "c.pdf"]));
 
     assert_eq!(cards(&app), ["1. a.pdf, 1 page", "2. b.pdf, 2 pages", "3. c.pdf, 3 pages"]);
-    assert!(has_button(&app, "Merge 6 pages"));
+    assert!(has_button(&app, "Export 6 pages"));
 }
 
 #[test]
@@ -186,7 +186,7 @@ fn a_long_list_fits_in_a_small_window() {
 
     assert_eq!(cards(&app).len(), 60);
     let window = Rect::from_min_size(Pos2::ZERO, SMALLEST_WINDOW);
-    for label in ["Merge 60 pages", "Add PDFs", "Sort by name", "Change", "Next page", "Look inside"] {
+    for label in ["Export 60 pages", "Add PDFs", "Sort by name", "Change", "Next page", "Look inside"] {
         let button = app.get_by_role_and_label(Role::Button, label).rect();
         assert!(window.contains_rect(button), "{label} is off screen: {button:?}");
     }
@@ -288,7 +288,7 @@ fn merging_saves_next_to_the_first_pdf_and_is_remembered() {
     drop_files(&mut app, &sample_pdfs(&dir, &["a.pdf", "b.pdf"]));
 
     type_name(&mut app, "Loan papers");
-    click(&mut app, "Merge 3 pages");
+    click(&mut app, "Export 3 pages");
     // The result has to arrive even while another screen is open.
     click(&mut app, "Home");
     let row = "Open Loan papers.pdf, 2 PDFs, 3 pages, Just now";
@@ -296,9 +296,9 @@ fn merging_saves_next_to_the_first_pdf_and_is_remembered() {
     assert_eq!(page_count(&dir.path().join("Loan papers.pdf")), 3);
 
     click(&mut app, "Merge PDF");
-    assert!(app.query_by_label("Saved Loan papers.pdf").is_some());
+    assert!(app.query_by_label("Exported Loan papers.pdf").is_some());
     click(&mut app, "Keep editing");
-    assert!(has_button(&app, "Merge 3 pages"));
+    assert!(has_button(&app, "Export 3 pages"));
 
     let mut reopened = open_app_with(RecentFiles::load(store.clone()));
     reopened.run_steps(2);
@@ -316,19 +316,19 @@ fn a_file_is_never_replaced_without_asking() {
     let mut app = open_app();
     drop_files(&mut app, &sample_pdfs(&dir, &["a.pdf", "b.pdf"]));
 
-    click(&mut app, "Merge 3 pages");
+    click(&mut app, "Export 3 pages");
     assert!(app.query_by_label("merged.pdf is already in this folder.").is_some());
     assert_eq!(std::fs::read(&taken).unwrap(), b"mine");
 
     click(&mut app, "Keep both");
-    wait_until(&mut app, |app| app.query_by_label("Saved merged (2).pdf").is_some());
+    wait_until(&mut app, |app| app.query_by_label("Exported merged (2).pdf").is_some());
     assert_eq!(std::fs::read(&taken).unwrap(), b"mine");
     assert_eq!(page_count(&dir.path().join("merged (2).pdf")), 3);
 
     click(&mut app, "Keep editing");
-    click(&mut app, "Merge 3 pages");
+    click(&mut app, "Export 3 pages");
     click(&mut app, "Replace");
-    wait_until(&mut app, |app| app.query_by_label("Saved merged.pdf").is_some());
+    wait_until(&mut app, |app| app.query_by_label("Exported merged.pdf").is_some());
     assert_eq!(page_count(&taken), 3);
 }
 
@@ -339,13 +339,13 @@ fn a_failed_merge_says_why_and_can_be_tried_again() {
     drop_files(&mut app, &sample_pdfs(&dir, &["a.pdf", "b.pdf"]));
 
     type_name(&mut app, "a");
-    click(&mut app, "Merge 3 pages");
+    click(&mut app, "Export 3 pages");
     click(&mut app, "Replace");
 
     let reason = "a.pdf is one of the originals. Save the result under another name.";
     wait_until(&mut app, |app| app.query_by_label(reason).is_some());
     assert_eq!(page_count(&dir.path().join("a.pdf")), 1, "the original is untouched");
-    assert!(has_button(&app, "Merge 3 pages"));
+    assert!(has_button(&app, "Export 3 pages"));
 }
 
 #[test]
@@ -356,7 +356,7 @@ fn a_name_windows_cannot_use_stops_the_merge() {
     type_name(&mut app, "what?");
 
     assert!(app.query_by_label_contains("A file name can't contain").is_some());
-    assert!(app.get_by_role_and_label(Role::Button, "Merge 6 pages").accesskit_node().is_disabled());
+    assert!(app.get_by_role_and_label(Role::Button, "Export 6 pages").accesskit_node().is_disabled());
 }
 
 #[test]

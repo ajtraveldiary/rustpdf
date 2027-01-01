@@ -293,10 +293,10 @@ fn scanned_pages_can_be_left_out_and_saved() {
     let mut app = open_ready(&scanner, &dir);
 
     click(&mut app, "Start scanning");
-    wait_until(&mut app, |app| has_button(app, "3. Scan 3") && has_button(app, "Save 3 pages"));
+    wait_until(&mut app, |app| has_button(app, "3. Scan 3") && has_button(app, "Export 3 pages"));
     click(&mut app, "2. Scan 2");
     click(&mut app, "Turn Scan 1 right");
-    save(&mut app, "Save 2 pages");
+    save(&mut app, "Export 2 pages");
 
     let path = dir.path().join("scan.pdf");
     assert_eq!(contents(&path), ["scan", "scan"]);
@@ -315,7 +315,7 @@ fn a_pdf_stays_a_stack_until_it_is_clicked() {
     drop_on(&mut app, &[report]);
     wait_until(&mut app, |app| has_button(app, "1. report.pdf, 3 pages"));
     click(&mut app, "Scan");
-    wait_until(&mut app, |app| has_button(app, "2. Scan 1") && has_button(app, "Save 4 pages"));
+    wait_until(&mut app, |app| has_button(app, "2. Scan 1") && has_button(app, "Export 4 pages"));
     click(&mut app, "1. report.pdf, 3 pages");
     assert!(has_button(&app, "3. Page 3, report.pdf") && has_button(&app, "4. Scan 1"));
 
@@ -324,7 +324,7 @@ fn a_pdf_stays_a_stack_until_it_is_clicked() {
     app.run_steps(2);
     app.key_press_modifiers(eframe::egui::Modifiers::ALT, eframe::egui::Key::ArrowLeft);
     app.run_steps(4);
-    save(&mut app, "Save 3 pages");
+    save(&mut app, "Export 3 pages");
 
     assert_eq!(contents(&dir.path().join("scan.pdf")), ["Two", "scan", "Three"]);
 }
@@ -336,11 +336,11 @@ fn a_whole_stack_can_be_left_out() {
     let paths = ["a.pdf", "b.pdf"].map(|name| TestPdf::with_pages(&[name, name]).save(dir.path(), name));
 
     drop_on(&mut app, &paths);
-    wait_until(&mut app, |app| has_button(app, "Save 4 pages"));
+    wait_until(&mut app, |app| has_button(app, "Export 4 pages"));
     app.get_by_role_and_label(Role::CheckBox, "Include a.pdf").click();
     app.run_steps(4);
     assert!(has_button(&app, "1. a.pdf, 2 pages"), "it is still a stack");
-    save(&mut app, "Save 2 pages");
+    save(&mut app, "Export 2 pages");
 
     assert_eq!(contents(&dir.path().join("scan.pdf")), ["b.pdf", "b.pdf"]);
 }
@@ -354,11 +354,11 @@ fn the_scanner_gets_the_settings_that_were_chosen() {
     choose(&mut app, "Resolution", "200 dpi");
     choose(&mut app, "Colour", "Black & white");
     click(&mut app, "Scan");
-    wait_until(&mut app, |app| has_button(app, "Save 1 page"));
+    wait_until(&mut app, |app| has_button(app, "Export 1 page"));
     // The feeder of this scanner only knows grey.
     choose(&mut app, "Paper from", "Feeder");
     click(&mut app, "Scan");
-    wait_until(&mut app, |app| has_button(app, "Save 2 pages"));
+    wait_until(&mut app, |app| has_button(app, "Export 2 pages"));
 
     let used = scanner.used.lock().unwrap();
     let used: Vec<_> = used.iter().map(|used| (used.source, used.color, used.dots_per_inch)).collect();
@@ -391,8 +391,8 @@ fn a_blank_sheet_teaches_the_app_what_white_is() {
     // It is still known the next time.
     let mut app = open_ready(&scanner, &dir);
     click(&mut app, "Start scanning");
-    wait_until(&mut app, |app| has_button(app, "Save 1 page"));
-    save(&mut app, "Save 1 page");
+    wait_until(&mut app, |app| has_button(app, "Export 1 page"));
+    save(&mut app, "Export 1 page");
     assert_eq!(middle_of_first_page(&dir), [255; 3]);
 
     click(&mut app, "Reset");
@@ -439,7 +439,7 @@ fn pages_scanned_before_a_paper_jam_are_kept() {
     click(&mut app, "Start scanning");
     wait_until(&mut app, |app| app.query_by_label_contains("Paper is stuck").is_some());
 
-    assert!(has_button(&app, "Save 2 pages"), "{:?}", buttons(&app));
+    assert!(has_button(&app, "Export 2 pages"), "{:?}", buttons(&app));
 }
 
 #[test]
@@ -456,7 +456,7 @@ fn a_scan_can_be_stopped_and_no_page_is_lost() {
     assert!(app.query_by_label("Stopping…").is_some());
     wait_until(&mut app, |app| app.query_by_label_contains("once the scan is finished").is_none());
     assert!(scanner.was_stopped.load(Relaxed));
-    assert!(has_button(&app, "Save 3 pages"), "{:?}", buttons(&app));
+    assert!(has_button(&app, "Export 3 pages"), "{:?}", buttons(&app));
     assert!(has_button(&app, "Scan"), "it can scan again");
 }
 
@@ -468,15 +468,15 @@ fn a_pdf_that_was_left_out_is_not_replaced_either() {
     let original = TestPdf::with_pages(&["One", "Two"]).save(dir.path(), "scan.pdf");
     let before = std::fs::read(&original).unwrap();
     drop_on(&mut app, std::slice::from_ref(&original));
-    wait_until(&mut app, |app| has_button(app, "Save 2 pages"));
+    wait_until(&mut app, |app| has_button(app, "Export 2 pages"));
     click(&mut app, "Scan");
-    wait_until(&mut app, |app| has_button(app, "Save 3 pages"));
+    wait_until(&mut app, |app| has_button(app, "Export 3 pages"));
 
     app.get_by_role_and_label(Role::CheckBox, "Include scan.pdf").click();
     app.run_steps(4);
-    click(&mut app, "Save 1 page");
+    click(&mut app, "Export 1 page");
     click(&mut app, "Replace");
-    wait_until(&mut app, |app| has_button(app, "Save 1 page"));
+    wait_until(&mut app, |app| has_button(app, "Export 1 page"));
 
     assert_eq!(std::fs::read(&original).unwrap(), before);
 }
@@ -500,14 +500,14 @@ fn closing_asks_first_while_scans_are_not_saved() {
     assert!(!close(&mut app), "there is nothing to lose yet");
 
     click(&mut app, "Start scanning");
-    wait_until(&mut app, |app| has_button(app, "Save 1 page"));
+    wait_until(&mut app, |app| has_button(app, "Export 1 page"));
     assert!(close(&mut app));
     click(&mut app, "Keep open");
     assert!(!has_button(&app, "Close anyway"));
     assert!(close(&mut app), "it asks every time");
     click(&mut app, "Keep open");
 
-    save(&mut app, "Save 1 page");
+    save(&mut app, "Export 1 page");
     assert!(!close(&mut app), "the scan is saved");
 }
 
@@ -529,7 +529,7 @@ fn undo_does_not_take_back_a_scan() {
     let dir = TempDir::new().unwrap();
     let mut app = open_ready(&Arc::new(Pretend { pages: 2, ..Pretend::default() }), &dir);
     click(&mut app, "Start scanning");
-    wait_until(&mut app, |app| has_button(app, "Save 2 pages"));
+    wait_until(&mut app, |app| has_button(app, "Export 2 pages"));
 
     click(&mut app, "Remove everything");
     assert!(!has_button(&app, "1. Scan 1"));
@@ -543,9 +543,9 @@ fn all_pages_on_the_desk_can_be_looked_at_up_close() {
     let dir = TempDir::new().unwrap();
     let mut app = open_ready(&Arc::new(Pretend { pages: 1, ..Pretend::default() }), &dir);
     click(&mut app, "Start scanning");
-    wait_until(&mut app, |app| has_button(app, "Save 1 page"));
+    wait_until(&mut app, |app| has_button(app, "Export 1 page"));
     drop_on(&mut app, &[TestPdf::with_pages(&["One", "Two"]).save(dir.path(), "report.pdf")]);
-    wait_until(&mut app, |app| has_button(app, "Save 3 pages"));
+    wait_until(&mut app, |app| has_button(app, "Export 3 pages"));
 
     click(&mut app, "Look at Scan 1");
     assert!(app.query_by_label("Page 1 of 3").is_some());
@@ -553,5 +553,5 @@ fn all_pages_on_the_desk_can_be_looked_at_up_close() {
     assert!(app.query_by_label("report.pdf").is_some());
     click(&mut app, "Back");
 
-    assert!(has_button(&app, "Save 3 pages"));
+    assert!(has_button(&app, "Export 3 pages"));
 }

@@ -15,18 +15,34 @@ Home lists the tools and the last eight files you made. That list is kept only o
 | [Compress PDF](#compress-pdf) | Makes a PDF smaller |
 | [Images to PDF](#images-to-pdf) | Puts photos and scans on pages |
 | [Scan to PDF](#scan-to-pdf) | Scans paper, and combines the scans with pages of PDFs |
-| [PDF to images](#pdf-to-images) | Saves pages as PNG or JPG |
+| [PDF to images](#pdf-to-images) | Turns pages into PNG or JPG |
 | [Remove password](#remove-password) | Saves an unlocked copy, if you know the password |
 
 Every tool saves a new file and never changes the original. The new file goes in the folder of the original, unless
 you choose another. If the name is already taken, the app asks whether to keep both or replace the file.
+
+### Export
+
+Every tool has an Export button. Clicking it is a quick export: pages and images keep their size and full quality. The
+arrow beside it has smaller files:
+
+| Choice | Meant for |
+|---|---|
+| Smallest | Sending. Images lose some detail |
+| Balanced | Screens and paper |
+| Sharpest | Printing |
+
+These work as in [Compress PDF](#compress-pdf), and pages keep their width and height. A PDF that can't get smaller is
+exported in full quality, and you are told. PDF to images makes smaller JPGs with the same width and height instead.
+Now and then a PNG is smaller; if so, you are told.
+Compress PDF has no arrow, because its choices are on the screen already.
 
 A file dropped on Home opens in Merge PDF, or in Images to PDF if it is a picture. To use another tool, open that
 tool first.
 
 ### Merge PDF
 
-Drop PDFs in, put them in order, type a name and merge.
+Drop PDFs in, put them in order, type a name and export.
 
 Each PDF is shown as its first page, with its name and page count below. They are merged left to right, then down.
 
@@ -121,7 +137,7 @@ turns it into its pages. Undo makes it a stack again.
 - **Rearrange:** drag pages and stacks.
 - **Turn, look closer, remove:** use the buttons on a page, or right-click it.
 
-Save puts everything that is not left out in one new PDF, in the order you see. Scans get the size of the paper.
+Export puts everything that is not left out in one new PDF, in the order you see. Scans get the size of the paper.
 Pages of PDFs are copied as they are. When pages are left out, the same things are left out as in Split PDF.
 
 Scans are kept only until you close the app, which asks first if they are not saved. They stay when you use another
@@ -137,7 +153,7 @@ stuck, the pages that were already scanned are kept.
 
 ### PDF to images
 
-Saves all pages, or the ones you pick. One page becomes one file, and several go in a new folder. PNG is exact, JPG is
+Exports all pages, or the ones you pick. One page becomes one file, and several go in a new folder. PNG is exact, JPG is
 smaller. Images have 150 dots per inch, or 300 with Extra sharp. Very large pages get fewer, and you are told.
 
 ### Remove password

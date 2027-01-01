@@ -9,7 +9,7 @@ use crate::pdf::render::OpenProblem;
 use crate::screen::grid::Mode;
 use crate::screen::job::{Done, Work};
 use crate::screen::pages::{PageScreen, PageTask, Pages, Words, opening_problem};
-use crate::screen::save::Plan;
+use crate::screen::save::{Compressed, Plan};
 use crate::theme::{self, COLORS, icon, tool_color};
 
 pub type UnlockPdfTool = PageScreen<Unlock>;
@@ -24,7 +24,7 @@ pub struct Unlock {
 impl PageTask for Unlock {
     const WORDS: Words = Words {
         name: "Remove password",
-        description: "Save an unlocked copy",
+        description: "Make an unlocked copy",
         hint: "You need to know the password. The original stays locked.",
         suffix: " unlocked",
     };
@@ -70,7 +70,8 @@ impl PageTask for Unlock {
         };
         Plan {
             ending: ".pdf",
-            action: "Save unlocked copy".to_string(),
+            compressed: Some(Compressed::PDF),
+            action: "Export".to_string(),
             busy: "Unlocking…",
             ready: if locked { !self.password.is_empty() } else { pages.count() > 0 },
             hint,

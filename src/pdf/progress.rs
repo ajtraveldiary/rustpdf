@@ -1,5 +1,6 @@
 //! How far a long job is, and whether it should stop. Shared between the job and the window.
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 
 use super::PdfError;
@@ -8,7 +9,7 @@ use super::PdfError;
 pub struct Progress {
     done: AtomicUsize,
     total: AtomicUsize,
-    cancelled: AtomicBool,
+    cancelled: Arc<AtomicBool>,
 }
 
 impl Progress {
@@ -30,6 +31,11 @@ impl Progress {
 
     pub fn cancel(&self) {
         self.cancelled.store(true, Relaxed);
+    }
+
+    /// For a part of the job whose own steps should not be shown. It stops together with the rest.
+    pub fn uncounted(&self) -> Self {
+        Self { cancelled: self.cancelled.clone(), ..Self::default() }
     }
 
     /// Steps done and steps in all, for a job that counts them.
@@ -54,5 +60,19 @@ mod tests {
 
         assert!(matches!(progress.step(), Err(PdfError::Cancelled)));
         assert_eq!(progress.counts(), Some((2, 3)));
+    }
+
+    #[test]
+    fn an_uncounted_part_stops_with_the_job_and_leaves_its_count_alone() {
+        let progress = Progress::default();
+        progress.begin(3);
+        let part = progress.uncounted();
+        part.begin(50);
+        assert!(part.step().is_ok());
+        assert_eq!(progress.counts(), Some((0, 3)));
+
+        progress.cancel();
+
+        assert!(matches!(part.step(), Err(PdfError::Cancelled)));
     }
 }

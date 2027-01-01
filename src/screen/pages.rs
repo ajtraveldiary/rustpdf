@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use eframe::egui::{self, Color32};
 
+use super::export::compressed;
 use super::files::InputFile;
 use super::grid::{Action, Card, Contents, Grid, Mode};
 use super::job::Work;
@@ -25,6 +26,7 @@ use crate::pdf::{PageChoice, Turn};
 use crate::recent::RecentFiles;
 use crate::theme::{self, COLORS, icon};
 use crate::tools::Tool;
+use crate::tools::compress_pdf::Level;
 
 pub struct Words {
     pub name: &'static str,
@@ -56,6 +58,10 @@ pub trait PageTask: Default + 'static {
     fn options(&mut self, ui: &mut egui::Ui, pages: &mut Pages, enabled: bool) -> bool;
     fn plan(&self, pages: &Pages) -> Plan;
     fn work(&self, pages: &Pages) -> Work;
+    /// Like `work`, but makes a smaller file. Only used if the plan offers it.
+    fn compressed_work(&self, pages: &Pages, level: Level) -> Work {
+        compressed(self.work(pages), level, vec![pages.path().to_path_buf()])
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -452,7 +458,11 @@ impl<T: PageTask> PageScreen<T> {
             .show(ui, |ui| {
                 let plan = self.task.plan(pages);
                 if let Some(order) = self.save.show(ui, window, &plan) {
-                    self.save.start(ui.ctx(), order, self.task.work(pages));
+                    let work = match order.level {
+                        Some(level) => self.task.compressed_work(pages, level),
+                        None => self.task.work(pages),
+                    };
+                    self.save.start(ui.ctx(), order, work);
                 }
             });
         egui::CentralPanel::default().frame(egui::Frame::new()).show(ui, |ui| {

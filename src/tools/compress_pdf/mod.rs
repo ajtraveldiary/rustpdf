@@ -17,6 +17,13 @@ use crate::screen::pages::{PageScreen, PageTask, Pages, Words, opening_problem};
 use crate::screen::save::Plan;
 use crate::theme::{self, COLORS, Stepper, icon, tool_color};
 
+/// What the levels are called, and what they mean.
+pub const LEVELS: [(Level, &str, &str); 3] = [
+    (Level::Small, "Smallest", "Images lose some detail"),
+    (Level::Balanced, "Balanced", "Good on screens and on paper"),
+    (Level::Sharp, "Sharpest", "For printing"),
+];
+
 pub type CompressPdfTool = PageScreen<Compress>;
 
 const KB: u64 = 1024;
@@ -81,13 +88,8 @@ impl PageTask for Compress {
 
     fn options(&mut self, ui: &mut egui::Ui, pages: &mut Pages, enabled: bool) -> bool {
         self.size.get_or_insert_with(|| fs::metadata(pages.path()).map_or(0, |file| file.len()));
-        let choices = [
-            (Level::Small, "Smallest", "Images lose some detail"),
-            (Level::Balanced, "Balanced", "Good on screens and on paper"),
-            (Level::Sharp, "Sharpest", "For printing"),
-        ];
         let before = self.goal();
-        for (level, title, detail) in choices {
+        for (level, title, detail) in LEVELS {
             let selected = !self.has_limit && self.level == level;
             if theme::choice(ui, selected, title, detail, enabled).clicked() {
                 self.level = level;
@@ -107,7 +109,9 @@ impl PageTask for Compress {
     fn plan(&self, pages: &Pages) -> Plan {
         Plan {
             ending: ".pdf",
-            action: "Compress".to_string(),
+            // The choices above are the same ones.
+            compressed: None,
+            action: "Export".to_string(),
             busy: "Compressing…",
             ready: pages.count() > 0,
             hint: opening_problem(pages),
@@ -124,14 +128,15 @@ impl PageTask for Compress {
             let largest = largest.unwrap_or_default();
             Ok(Done {
                 summary: format!("{}, was {}", size_text(report.after), size_text(report.before)),
-                note: Some(format!("{}{largest}", comparison(report.before, report.after))),
+                note: Some(format!("{}{largest}", smaller_text(report.before, report.after))),
                 warnings: report.warnings,
             })
         })
     }
 }
 
-fn comparison(before: u64, after: u64) -> String {
+/// How much smaller a file became, from its sizes in bytes.
+pub fn smaller_text(before: u64, after: u64) -> String {
     let (was, is) = (size_text(before), size_text(after));
     // Pages can get within a limit without the file getting smaller.
     if after >= before {
@@ -140,7 +145,7 @@ fn comparison(before: u64, after: u64) -> String {
     format!("{is} instead of {was}, {}% smaller.", 100 - after * 100 / before)
 }
 
-fn size_text(bytes: u64) -> String {
+pub fn size_text(bytes: u64) -> String {
     const STEP: f64 = KB as f64;
     let kilobytes = bytes as f64 / STEP;
     match kilobytes {
@@ -152,7 +157,7 @@ fn size_text(bytes: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{comparison, size_text};
+    use super::{size_text, smaller_text};
 
     #[test]
     fn file_sizes_are_easy_to_read() {
@@ -164,7 +169,7 @@ mod tests {
 
     #[test]
     fn a_file_that_grew_is_not_called_smaller() {
-        assert_eq!(comparison(400 * 1024, 100 * 1024), "100 KB instead of 400 KB, 75% smaller.");
-        assert_eq!(comparison(100 * 1024, 103 * 1024), "103 KB instead of 100 KB.");
+        assert_eq!(smaller_text(400 * 1024, 100 * 1024), "100 KB instead of 400 KB, 75% smaller.");
+        assert_eq!(smaller_text(100 * 1024, 103 * 1024), "103 KB instead of 100 KB.");
     }
 }

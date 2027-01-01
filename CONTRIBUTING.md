@@ -77,7 +77,7 @@ subject doesn't make it clear.
 | `src/scanner/` | Scanners: what they can do, and scanning. `wia.rs` is the only file that talks to Windows about them, and `white.rs` makes paper white |
 | `src/screen/join.rs` | The screen for tools that join files into one PDF |
 | `src/screen/pages.rs` | The screen for tools that work on the pages of one PDF |
-| `src/screen/` | The parts of those screens: the grid, previews, saving, undo |
+| `src/screen/` | The parts of those screens: the grid, previews, exporting, undo |
 | `tests/merge_pdf.rs`, `page_tools.rs`, `pictures.rs`, `compress.rs` | Tests that make real files |
 | `tests/merge_pdf_ui.rs`, `tools_ui.rs` | Tests that use the whole app without opening a window |
 | `tests/scan_to_pdf.rs` | Both kinds of test for Scan to PDF, with a pretend scanner |

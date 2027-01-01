@@ -21,10 +21,11 @@ use crate::pdf::render::is_pdf;
 use crate::pdf::{PageChoice, Turn, check_output_is_not_an_input};
 use crate::recent::RecentFiles;
 use crate::scanner::{ScanError, Scanners, Whites, WindowsScanners};
+use crate::screen::export::at_level;
 use crate::screen::grid::{Action, Card, Contents, Grid, Mode};
 use crate::screen::job::{Done, Work};
 use crate::screen::previews::Previews;
-use crate::screen::save::{Plan, SavePanel};
+use crate::screen::save::{Compressed, Plan, SavePanel};
 use crate::screen::viewer::{Leaf, Viewer};
 use crate::screen::{
     CARD_WIDTHS, DEFAULT_CARD_WIDTH, LABEL_NEEDS, MARGIN, OPEN_SHORTCUT, SLIDER_NEEDS, dropped_files,
@@ -320,7 +321,8 @@ impl ScanToPdfTool {
                 .frame(egui::Frame::new().inner_margin(egui::Margin { top: 16, ..Default::default() }))
                 .show(ui, |ui| {
                     if let Some(order) = self.save.show(ui, window, &plan) {
-                        self.save.start(ui.ctx(), order, self.work());
+                        let work = at_level(self.work(), order.level, self.desk.originals());
+                        self.save.start(ui.ctx(), order, work);
                     }
                 });
         }
@@ -350,7 +352,7 @@ impl ScanToPdfTool {
         let is_scanning = self.scanner.is_scanning();
         let hint = match unopened {
             _ if !any => Some((COLORS.muted, "Pick at least one page.".to_string())),
-            _ if is_scanning => Some((COLORS.muted, "You can save once the scan is finished.".to_string())),
+            _ if is_scanning => Some((COLORS.muted, "You can export once the scan is finished.".to_string())),
             0 => None,
             1 => Some((COLORS.warning, "1 PDF can't be opened.".to_string())),
             _ => Some((COLORS.warning, format!("{unopened} PDFs can't be opened."))),
@@ -358,7 +360,12 @@ impl ScanToPdfTool {
         let is_counted = any && unread == 0 && unopened == 0;
         Plan {
             ending: ".pdf",
-            action: if is_counted { format!("Save {}", page_count_text(pages)) } else { "Save".to_string() },
+            compressed: Some(Compressed::PDF),
+            action: if is_counted {
+                format!("Export {}", page_count_text(pages))
+            } else {
+                "Export".to_string()
+            },
             busy: "Making the PDF…",
             ready: any && !is_scanning,
             hint,

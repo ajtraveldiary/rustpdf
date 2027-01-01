@@ -2,6 +2,7 @@
 //! the pages of a single PDF uses [`pages`].
 
 mod cells;
+pub mod export;
 pub mod files;
 pub mod grid;
 pub mod job;
