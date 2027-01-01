@@ -1,13 +1,19 @@
+//! Brings whole PDFs together in one.
+
 mod common;
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use common::{TestPdf, array_at, destination_page, dict_at, encrypted, page_dict, page_text, resolve};
 use lopdf::{Dictionary, Document, Object, Stream, dictionary};
 use tempfile::TempDir;
-use toolkit::pdf::{IfTaken, PdfError};
-use toolkit::tools::merge_pdf::{MergeReport, merge_files};
+use toolkit::pdf::{Assembled, IfTaken, Part, PdfError, Progress, assemble};
+
+fn merge_files(inputs: &[PathBuf], output: &Path, if_taken: IfTaken) -> Result<Assembled, PdfError> {
+    let whole: Vec<Part> = (0..inputs.len()).map(|file| Part::Whole { file }).collect();
+    assemble(inputs, &whole, output, if_taken, &Progress::default())
+}
 
 struct Workspace {
     dir: TempDir,
@@ -26,7 +32,7 @@ impl Workspace {
         self.dir.path().join("merged.pdf")
     }
 
-    fn merge(&self, inputs: &[PathBuf]) -> (Document, MergeReport) {
+    fn merge(&self, inputs: &[PathBuf]) -> (Document, Assembled) {
         let report = merge_files(inputs, &self.output(), IfTaken::Refuse).unwrap();
         (Document::load(self.output()).unwrap(), report)
     }
@@ -470,14 +476,6 @@ fn refuses_to_write_over_one_of_the_inputs() {
 
     assert!(matches!(error, PdfError::OutputIsInput { .. }), "{error:?}");
     assert_eq!(fs::read(&a).unwrap(), before);
-}
-
-#[test]
-fn needs_at_least_two_files() {
-    let ws = Workspace::new();
-    let a = ws.save("a.pdf", TestPdf::with_pages(&["A"]));
-
-    assert!(matches!(merge_files(&[a], &ws.output(), IfTaken::Refuse), Err(PdfError::TooFewFiles)));
 }
 
 #[test]

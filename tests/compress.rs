@@ -13,9 +13,8 @@ use image::{Rgb, RgbImage};
 use jpeg_encoder::{ColorType, Encoder};
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
 use tempfile::TempDir;
-use toolkit::pdf::{IfTaken, PdfError, Progress};
+use toolkit::pdf::{IfTaken, Part, PdfError, Progress, assemble_every};
 use toolkit::tools::compress_pdf::{CompressReport, Goal, Level, compress};
-use toolkit::tools::split_pdf::split_every;
 
 const WIDTH: u32 = 1200;
 const HEIGHT: u32 = 900;
@@ -304,10 +303,11 @@ fn two_photos() -> TestPdf {
     pdf
 }
 
-/// How large each page is when Split PDF saves it on its own, which adds a little of its own.
+/// How large each page is when Organize PDF saves it on its own, which adds a little of its own.
 fn sizes_apart(dir: &TempDir, pdf: &Path) -> Vec<u64> {
     let folder = dir.path().join("apart");
-    split_every(pdf, 1, &folder, &Progress::default()).unwrap();
+    let whole = [Part::Whole { file: 0 }];
+    assemble_every(&[PathBuf::from(pdf)], &whole, 1, &folder, &Progress::default()).unwrap();
     let mut files: Vec<PathBuf> = fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().path()).collect();
     files.sort();
     files.iter().map(|file| fs::metadata(file).unwrap().len()).collect()

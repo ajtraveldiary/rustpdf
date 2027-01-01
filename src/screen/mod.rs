@@ -1,7 +1,8 @@
-//! What the screens of the tools are made of. A tool that joins files uses [`join`], and one that works on
-//! the pages of a single PDF uses [`pages`].
+//! What the screens of the tools are made of. A tool that makes one PDF of whole files uses [`join`], one that
+//! works on a single PDF uses [`pages`], and one that brings pages of several together uses [`desk`].
 
 mod cells;
+pub mod desk;
 pub mod export;
 pub mod files;
 pub mod grid;

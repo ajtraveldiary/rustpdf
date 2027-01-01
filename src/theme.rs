@@ -43,14 +43,12 @@ pub mod icon {
     pub const SORT: &str = "\u{E8CB}";
     pub const FOLDER: &str = "\u{E838}";
     pub const OPEN: &str = "\u{E8A7}";
-    pub const DOCUMENTS: &str = "\u{E8C8}";
     pub const LOOK: &str = "\u{E890}";
     pub const CLEAR: &str = "\u{E74D}";
     pub const HOME: &str = "\u{E80F}";
     pub const PDF: &str = "\u{EA90}";
     pub const TURN: &str = "\u{E7AD}";
     pub const FEWER: &str = "\u{E738}";
-    pub const CUT: &str = "\u{E8C6}";
     pub const PAGES: &str = "\u{E8A9}";
     pub const PICTURES: &str = "\u{E8B9}";
     pub const CAMERA: &str = "\u{E722}";
@@ -59,9 +57,9 @@ pub mod icon {
     pub const SCAN: &str = "\u{E8FE}";
     pub const REFRESH: &str = "\u{E72C}";
     pub const MORE: &str = "\u{E70D}";
-    pub const ALL: [&str; 28] = [
+    pub const ALL: [&str; 26] = [
         HOME, PDF, LOOK, CLEAR, ADD, CLOSE, PREVIOUS, NEXT, BACK, LOCK, WARNING, DONE, UNDO, SORT, FOLDER,
-        OPEN, DOCUMENTS, TURN, FEWER, CUT, PAGES, PICTURES, CAMERA, SHRINK, UNLOCK, SCAN, REFRESH, MORE,
+        OPEN, TURN, FEWER, PAGES, PICTURES, CAMERA, SHRINK, UNLOCK, SCAN, REFRESH, MORE,
     ];
 }
 
@@ -108,8 +106,6 @@ pub mod tool_color {
     use super::Color32;
 
     pub const BLUE: Color32 = Color32::from_rgb(0x1A, 0x73, 0xE8);
-    pub const RED: Color32 = Color32::from_rgb(0xD9, 0x30, 0x25);
-    pub const PURPLE: Color32 = Color32::from_rgb(0x93, 0x34, 0xE6);
     pub const GREEN: Color32 = Color32::from_rgb(0x18, 0x80, 0x38);
     pub const ORANGE: Color32 = Color32::from_rgb(0xE8, 0x71, 0x0A);
     pub const TEAL: Color32 = Color32::from_rgb(0x12, 0x9E, 0xAF);

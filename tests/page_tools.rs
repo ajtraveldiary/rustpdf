@@ -3,13 +3,14 @@
 mod common;
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use common::{TestPdf, array_at, destination_page, dict_at, encrypted, page_dict, page_text, resolve};
 use lopdf::{Dictionary, Document, Object, Stream, dictionary};
 use tempfile::TempDir;
-use toolkit::pdf::{IfTaken, PageChoice, PdfError, Progress, Turn, save_pages};
-use toolkit::tools::split_pdf::split_every;
+use toolkit::pdf::{
+    Assembled, IfTaken, PageChoice, Part, PdfError, Progress, Turn, assemble, assemble_every,
+};
 use toolkit::tools::unlock_pdf::remove_password;
 
 fn choose(pages: &[usize]) -> Vec<PageChoice> {
@@ -20,12 +21,30 @@ fn texts(doc: &Document) -> Vec<String> {
     (1..=doc.get_pages().len() as u32).map(|page| page_text(doc, page)).collect()
 }
 
+/// Pages of the PDF at place `file`.
+fn parts(file: usize, choices: &[PageChoice]) -> Vec<Part> {
+    choices.iter().map(|choice| Part::Page { file, choice: *choice }).collect()
+}
+
+fn save_pages(
+    input: &Path,
+    choices: &[PageChoice],
+    output: &Path,
+    if_taken: IfTaken,
+) -> Result<Assembled, PdfError> {
+    assemble(&[input.to_path_buf()], &parts(0, choices), output, if_taken, &Progress::default())
+}
+
+fn split_every(input: &Path, size: usize, output: &Path, progress: &Progress) -> Result<Assembled, PdfError> {
+    assemble_every(&[input.to_path_buf()], &[Part::Whole { file: 0 }], size, output, progress)
+}
+
 /// Saves `pdf`, takes `choices` from it and opens the result.
 fn take(dir: &TempDir, mut pdf: TestPdf, choices: &[PageChoice]) -> (Document, Vec<String>) {
     let input = pdf.save(dir.path(), "original.pdf");
     let output = dir.path().join("new.pdf");
-    let warnings = save_pages(&input, choices, &output, IfTaken::Refuse).unwrap();
-    (Document::load(output).unwrap(), warnings)
+    let made = save_pages(&input, choices, &output, IfTaken::Refuse).unwrap();
+    (Document::load(output).unwrap(), made.warnings)
 }
 
 /// Whether `needle` is anywhere in the document, also inside compressed streams.
@@ -267,6 +286,110 @@ fn a_split_that_was_stopped_leaves_nothing_behind() {
     let error = split_every(&input, 1, &output, &progress).unwrap_err();
 
     assert!(matches!(error, PdfError::Cancelled), "{error}");
+    assert!(!output.exists());
+}
+
+#[test]
+fn equal_parts_can_run_from_one_pdf_into_the_next() {
+    let dir = TempDir::new().unwrap();
+    let files = [
+        TestPdf::with_pages(&["A1", "A2", "A3"]).save(dir.path(), "a.pdf"),
+        TestPdf::with_pages(&["B1", "B2"]).save(dir.path(), "b.pdf"),
+    ];
+    let output = dir.path().join("mixed");
+    let order = [parts(0, &choose(&[2, 0])), vec![Part::Whole { file: 1 }], parts(0, &choose(&[1]))].concat();
+
+    let made = assemble_every(&files, &order, 2, &output, &Progress::default()).unwrap();
+
+    assert_eq!((made.file_count, made.page_count), (3, 5));
+    let part = |name: &str| texts(&Document::load(output.join(name)).unwrap());
+    assert_eq!(part("mixed, part 1.pdf"), ["A3", "A1"]);
+    assert_eq!(part("mixed, part 2.pdf"), ["B1", "B2"]);
+    assert_eq!(part("mixed, part 3.pdf"), ["A2"]);
+}
+
+#[test]
+fn part_numbers_sort_in_every_program() {
+    let dir = TempDir::new().unwrap();
+    let input = TestPdf::with_pages(&["Page"; 11]).save(dir.path(), "report.pdf");
+    let output = dir.path().join("report parts");
+    let backwards: Vec<usize> = (0..11).rev().collect();
+
+    let order = parts(0, &choose(&backwards));
+    assemble_every(&[input], &order, 1, &output, &Progress::default()).unwrap();
+
+    assert!(
+        output.join("report parts, part 01.pdf").exists()
+            && output.join("report parts, part 11.pdf").exists()
+    );
+}
+
+#[test]
+fn no_part_holds_anything_of_the_pages_in_another() {
+    let dir = TempDir::new().unwrap();
+    let files = [
+        half_private().save(dir.path(), "a.pdf"),
+        TestPdf::with_pages(&["B1", "B2"]).save(dir.path(), "b.pdf"),
+    ];
+    let output = dir.path().join("parts");
+    // The private page is in the second part, and the first one has pages of both files.
+    let order =
+        [parts(0, &choose(&[0])), parts(1, &choose(&[0])), parts(0, &choose(&[1])), parts(1, &choose(&[1]))];
+
+    let made = assemble_every(&files, &order.concat(), 2, &output, &Progress::default()).unwrap();
+
+    let part = |number: usize| Document::load(output.join(format!("parts, part {number}.pdf"))).unwrap();
+    assert!(!mentions(&part(1), "SECRET"));
+    assert!(mentions(&part(2), "SECRET answer"));
+    let about_attachments = made.warnings.iter().filter(|warning| warning.contains("attached")).count();
+    assert_eq!(about_attachments, 1, "said once, not for every part: {:?}", made.warnings);
+}
+
+#[test]
+fn a_part_that_is_one_of_several_pdfs_has_no_attachments_left() {
+    let dir = TempDir::new().unwrap();
+    let files = [
+        half_private().save(dir.path(), "a.pdf"),
+        TestPdf::with_pages(&["B1", "B2"]).save(dir.path(), "b.pdf"),
+    ];
+    let output = dir.path().join("parts");
+    let whole = [Part::Whole { file: 0 }, Part::Whole { file: 1 }];
+
+    let made = assemble_every(&files, &whole, 2, &output, &Progress::default()).unwrap();
+
+    assert!(made.warnings.iter().any(|warning| warning.contains("attached")), "{:?}", made.warnings);
+    let first = Document::load(output.join("parts, part 1.pdf")).unwrap();
+    assert_eq!(first.get_pages().len(), 2);
+    assert!(!mentions(&first, "SECRET attachment"), "the warning says that it is gone");
+}
+
+#[test]
+fn nothing_of_a_page_left_out_stays_when_pdfs_are_mixed() {
+    let dir = TempDir::new().unwrap();
+    let files = [
+        half_private().save(dir.path(), "a.pdf"),
+        TestPdf::with_pages(&["B1", "B2"]).save(dir.path(), "b.pdf"),
+    ];
+    let output = dir.path().join("mixed.pdf");
+    let order = [parts(1, &choose(&[1])), parts(0, &choose(&[0])), parts(1, &choose(&[0]))].concat();
+
+    assemble(&files, &order, &output, IfTaken::Refuse, &Progress::default()).unwrap();
+
+    let doc = Document::load(output).unwrap();
+    assert_eq!(doc.get_pages().len(), 3);
+    assert_eq!([page_text(&doc, 1), page_text(&doc, 3)], ["B2", "B1"]);
+    assert!(!mentions(&doc, "SECRET"));
+}
+
+#[test]
+fn a_page_that_is_not_there_any_more_stops_the_work() {
+    let dir = TempDir::new().unwrap();
+    let input = TestPdf::with_pages(&["One"]).save(dir.path(), "report.pdf");
+    let output = dir.path().join("new.pdf");
+
+    let error = save_pages(&input, &choose(&[1]), &output, IfTaken::Refuse).unwrap_err();
+
+    assert!(matches!(error, PdfError::PagesDiffer { .. }), "{error}");
     assert!(!output.exists());
 }
 

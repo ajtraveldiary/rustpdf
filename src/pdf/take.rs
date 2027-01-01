@@ -4,14 +4,11 @@
 //! the file, because people also split PDFs to keep a part of them private.
 
 use std::collections::{BTreeMap, HashSet};
-use std::path::Path;
 
 use lopdf::{Dictionary, Document, Object, ObjectId, dictionary};
 
 use super::objects::entry;
 use super::prune::{Pruned, Pruner, whole_document_parts};
-use super::source::{Source, add_loss_warnings, add_signature_warning};
-use super::{IfTaken, PdfError, check_output_is_not_an_input, save_pdf};
 
 /// Quarter turns to the right.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -41,36 +38,6 @@ pub struct PageChoice {
     /// Its place in the original, counting from zero.
     pub page: usize,
     pub turn: Turn,
-}
-
-/// Saves the chosen pages of `input`, in the order given, as a new PDF. Returns warnings.
-pub fn save_pages(
-    input: &Path,
-    choices: &[PageChoice],
-    output: &Path,
-    if_taken: IfTaken,
-) -> Result<Vec<String>, PdfError> {
-    if choices.is_empty() {
-        return Err(PdfError::NoPagesChosen);
-    }
-    check_output_is_not_an_input(&[input.to_path_buf()], output)?;
-    let mut warnings = Vec::new();
-    let source = Source::open(input, &mut warnings)?;
-    let page_count = source.doc.page_iter().count();
-    if choices.iter().any(|choice| choice.page >= page_count) {
-        return Err(PdfError::PagesDiffer { file: source.file });
-    }
-    let chosen: HashSet<usize> = choices.iter().map(|choice| choice.page).collect();
-    if (0..page_count).any(|page| !chosen.contains(&page)) {
-        add_loss_warnings(&source.doc, &source.file, &mut warnings);
-    }
-    add_signature_warning(&source.doc, &source.file, &mut warnings);
-    let mut taken = Taker::new(&source.doc).take(choices);
-    if taken.may_hold_more {
-        warnings.push(may_hold_more_warning(&source.file));
-    }
-    save_pdf(&mut taken.doc, output, if_taken)?;
-    Ok(warnings)
 }
 
 pub struct Taken {

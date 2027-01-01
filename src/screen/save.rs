@@ -70,6 +70,8 @@ struct Taken {
 #[derive(Default)]
 pub struct SavePanel {
     name: String,
+    /// Whether the user typed the name, rather than that it was suggested.
+    name_typed: bool,
     folder: PathBuf,
     /// Whether the folder was chosen, rather than taken from the first file.
     folder_chosen: bool,
@@ -124,6 +126,19 @@ impl SavePanel {
 
     pub fn suggest_name(&mut self, name: String) {
         self.name = name;
+        self.name_typed = false;
+    }
+
+    /// Like `suggest_name`, unless the user typed a name.
+    pub fn propose_name(&mut self, name: String) {
+        if !self.name_typed {
+            self.name = name;
+        }
+    }
+
+    /// The next name that is proposed is for other files, so it counts again.
+    pub fn forget_typed_name(&mut self) {
+        self.name_typed = false;
     }
 
     pub fn note_open_problem(&mut self, path: &Path, opened: Result<(), opener::OpenError>) {
@@ -163,6 +178,7 @@ impl SavePanel {
         let label = ui.colored_label(COLORS.muted, label);
         let field = theme::text_field(ui, &mut self.name, plan.ending, true).labelled_by(label.id);
         if field.changed() {
+            self.name_typed = true;
             self.taken = None;
         }
         self.folder_row(ui, window);

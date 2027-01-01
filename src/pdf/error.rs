@@ -8,8 +8,6 @@ use super::output::file_name;
 /// Why a file could not be made. The messages are shown to the user as they are.
 #[derive(Debug, Error)]
 pub enum PdfError {
-    #[error("Add at least two PDFs to merge.")]
-    TooFewFiles,
     #[error("Choose at least one page.")]
     NoPagesChosen,
     #[error("{file} is one of the originals. Save the result under another name.")]

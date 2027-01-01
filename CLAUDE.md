@@ -1,6 +1,6 @@
 # Toolkit
 
-An offline Windows desktop app in Rust (edition 2024) with egui/eframe. It has eight tools for PDFs.
+An offline Windows desktop app in Rust (edition 2024) with egui/eframe. It has six tools for PDFs.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before changing code. It has the file map, the rules the code follows,
 where tests go and how to add a tool.

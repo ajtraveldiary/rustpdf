@@ -14,42 +14,77 @@ pub struct PagePicker {
     /// The pages that `text` stands for.
     shown: BTreeSet<usize>,
     problem: Option<String>,
+    /// Whether an empty field means every page, rather than none.
+    empty_is_all: bool,
+}
+
+/// What there is to pick from. Pages count from zero.
+pub struct Choice {
+    pub picked: BTreeSet<usize>,
+    /// Those that have not been removed.
+    pub left: BTreeSet<usize>,
+    /// The number of pages in the original.
+    pub count: usize,
 }
 
 impl PagePicker {
-    /// Returns whether other pages were picked.
+    /// One whose field is empty as long as every page is picked.
+    pub fn for_exceptions() -> Self {
+        Self { empty_is_all: true, ..Self::default() }
+    }
+
+    /// The field, and buttons to pick everything or nothing. Returns whether other pages were picked.
     pub fn show(&mut self, ui: &mut egui::Ui, pages: &mut Pages, enabled: bool) -> bool {
-        if *pages.picked() != self.shown {
-            *self = Self { text: to_text(pages.picked()), shown: pages.picked().clone(), problem: None };
+        let all: BTreeSet<usize> = (0..pages.count()).collect();
+        let choice = Choice { picked: pages.picked().clone(), left: all.clone(), count: pages.count() };
+        let mut picked = self.field(ui, &choice, enabled);
+        ui.horizontal(|ui| {
+            let can_add = enabled && pages.picked().len() < pages.count();
+            if theme::text_button(ui, "Pick all", can_add).clicked() {
+                picked = Some(all);
+            }
+            if theme::text_button(ui, "Pick none", enabled && !pages.picked().is_empty()).clicked() {
+                picked = Some(BTreeSet::new());
+            }
+        });
+        picked.map(|picked| pages.pick(picked)).is_some()
+    }
+
+    /// Returns what to pick from now on, if the text was changed.
+    pub fn field(&mut self, ui: &mut egui::Ui, choice: &Choice, enabled: bool) -> Option<BTreeSet<usize>> {
+        if choice.picked != self.shown {
+            let is_empty = self.empty_is_all && choice.picked == choice.left;
+            let text = if is_empty { String::new() } else { to_text(&choice.picked) };
+            *self = Self { text, shown: choice.picked.clone(), problem: None, ..*self };
         }
         let label = ui.colored_label(COLORS.muted, "Pages, such as 1-3, 7");
-        let field = theme::text_field(ui, &mut self.text, "", enabled).labelled_by(label.id);
-        let mut changed = field.changed();
-        if changed {
+        let is_all = self.empty_is_all && self.text.is_empty() && choice.picked == choice.left;
+        let field = theme::text_field(ui, &mut self.text, if is_all { "All pages" } else { "" }, enabled)
+            .labelled_by(label.id);
+        if field.changed() {
             // While the text makes no sense no page is picked, so that nothing else is saved by mistake.
-            let (picked, problem) = match from_text(&self.text, pages.count()) {
+            let (picked, problem) = match self.read(choice) {
                 Ok(picked) => (picked, None),
                 Err(problem) => (BTreeSet::new(), Some(problem)),
             };
-            self.shown = picked.clone();
+            self.shown = picked;
             self.problem = problem;
-            pages.pick(picked);
         }
         if let Some(problem) = &self.problem {
             ui.colored_label(COLORS.danger, problem);
         }
-        ui.horizontal(|ui| {
-            let all = enabled && pages.picked().len() < pages.count();
-            if theme::text_button(ui, "Pick all", all).clicked() {
-                pages.pick((0..pages.count()).collect());
-                changed = true;
-            }
-            if theme::text_button(ui, "Pick none", enabled && !pages.picked().is_empty()).clicked() {
-                pages.pick(BTreeSet::new());
-                changed = true;
-            }
-        });
-        changed
+        field.changed().then(|| self.shown.clone())
+    }
+
+    fn read(&self, choice: &Choice) -> Result<BTreeSet<usize>, String> {
+        if self.empty_is_all && self.text.trim().is_empty() {
+            return Ok(choice.left.clone());
+        }
+        let picked = from_text(&self.text, choice.count)?;
+        match picked.difference(&choice.left).next() {
+            Some(page) => Err(format!("You removed page {}. Undo or Start over brings it back.", page + 1)),
+            None => Ok(picked),
+        }
     }
 }
 

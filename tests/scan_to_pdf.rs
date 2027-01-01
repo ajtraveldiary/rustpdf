@@ -19,12 +19,12 @@ use image::{GrayImage, ImageFormat, Luma, Rgb, RgbImage};
 use lopdf::{Dictionary, Document, Object, Stream};
 use tempfile::TempDir;
 use toolkit::app::ToolkitApp;
-use toolkit::pdf::{IfTaken, PageChoice, PdfError, Progress, Turn};
+use toolkit::pdf::{Assembled, IfTaken, PageChoice, Part, PdfError, Progress, Turn, assemble};
 use toolkit::scanner::{
     Abilities, ColorMode, Deliver, PaperSource, Picture, ScanError, ScannedPage, Scanner, Scanners, Settings,
     Tray, Whites, save_page,
 };
-use toolkit::tools::scan_to_pdf::{Assembled, Part, ScanToPdfTool, assemble};
+use toolkit::tools::scan_to_pdf::ScanToPdfTool;
 use window::{buttons, click, drop_on, has_button, open_app_to_scan, wait_until};
 
 type App = Harness<'static, ToolkitApp>;

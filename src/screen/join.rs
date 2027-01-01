@@ -27,14 +27,14 @@ use crate::tools::Tool;
 pub struct Words {
     pub name: &'static str,
     pub description: &'static str,
-    /// "Add PDFs"
+    /// "Add images"
     pub add: &'static str,
-    /// "Drop PDFs here"
+    /// "Drop images here"
     pub invitation: &'static str,
     pub hint: &'static str,
-    /// "only PDFs can be merged"
+    /// "only JPG and PNG images can be used"
     pub only: &'static str,
-    /// "PDF" and "PDFs"
+    /// "image" and "images"
     pub one: &'static str,
     pub many: &'static str,
     pub busy: &'static str,
@@ -49,11 +49,10 @@ pub trait JoinTask: Default + 'static {
     const WORDS: Words;
     const ICON: &'static str;
     const COLOR: Color32;
-    const MIN_FILES: usize;
 
     fn accepts(path: &Path) -> bool;
-    /// The words on the button. `pages` is known once every file has been read.
-    fn action(&self, files: usize, pages: Option<usize>) -> String;
+    /// The words on the button.
+    fn action(&self, files: usize) -> String;
     /// Draws the choices the tool offers. Returns whether one was changed.
     fn options(&mut self, _ui: &mut egui::Ui, _enabled: bool) -> bool {
         false
@@ -286,23 +285,25 @@ impl<T: JoinTask> JoinScreen<T> {
 
     fn plan(&mut self) -> Plan {
         let files: &[InputFile] = self.list.files();
-        let counts: Vec<_> = match &mut self.previews {
-            Some(previews) => files.iter().filter_map(|file| previews.page_count(file)).collect(),
-            None => Vec::new(),
+        let unopened = match &mut self.previews {
+            Some(previews) => {
+                files.iter().filter(|file| matches!(previews.page_count(file), Some(Err(_)))).count()
+            }
+            None => 0,
         };
-        let unopened = counts.iter().filter(|count| count.is_err()).count();
-        let all_read = counts.len() == files.len() && unopened == 0;
-        let pages = all_read.then(|| counts.into_iter().flatten().sum());
-        let ready = files.len() >= T::MIN_FILES;
         let hint = match unopened {
-            _ if !ready => Some((COLORS.muted, format!("Add at least two {} to merge.", T::WORDS.many))),
             0 => None,
             1 => Some((COLORS.warning, format!("1 {} can't be opened.", T::WORDS.one))),
             _ => Some((COLORS.warning, format!("{unopened} {} can't be opened.", T::WORDS.many))),
         };
-        let action = self.task.action(files.len(), pages);
-        let compressed = Some(Compressed::PDF);
-        Plan { ending: ".pdf", compressed, action, busy: T::WORDS.busy, ready, hint }
+        Plan {
+            ending: ".pdf",
+            compressed: Some(Compressed::PDF),
+            action: self.task.action(files.len()),
+            busy: T::WORDS.busy,
+            ready: !files.is_empty(),
+            hint,
+        }
     }
 
     fn shortcuts(&mut self, ui: &egui::Ui, window: &eframe::Frame) {
@@ -346,16 +347,16 @@ impl<T: JoinTask> JoinScreen<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tools::merge_pdf::MergePdfTool;
+    use crate::tools::images_to_pdf::ImagesToPdfTool;
 
     #[test]
-    fn only_adds_pdfs_and_counts_the_rest() {
-        let mut tool = MergePdfTool::default();
+    fn only_adds_images_and_counts_the_rest() {
+        let mut tool = ImagesToPdfTool::default();
 
-        tool.add_files(["one.pdf", "notes.txt", "TWO.PDF"].map(PathBuf::from).to_vec());
+        tool.add_files(["one.png", "notes.txt", "TWO.JPG"].map(PathBuf::from).to_vec());
 
         let names: Vec<_> = tool.list.files().iter().map(InputFile::name).collect();
-        assert_eq!(names, ["one.pdf", "TWO.PDF"]);
+        assert_eq!(names, ["one.png", "TWO.JPG"]);
         assert_eq!(tool.skipped, 1);
     }
 }

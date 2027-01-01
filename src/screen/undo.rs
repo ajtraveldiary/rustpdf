@@ -28,6 +28,11 @@ impl<T: PartialEq> Undo<T> {
         }
     }
 
+    /// Makes `new` current in place of what is there now, so that undo goes back to what was before that.
+    pub fn replace(&mut self, new: T) {
+        self.now = new;
+    }
+
     /// Changes what is there now and at every earlier step, so that undo doesn't take it back.
     pub fn change_all(&mut self, change: impl Fn(&T) -> T) {
         self.now = change(&self.now);

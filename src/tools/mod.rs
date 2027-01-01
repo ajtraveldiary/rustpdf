@@ -1,10 +1,8 @@
 pub mod compress_pdf;
 pub mod images_to_pdf;
-pub mod merge_pdf;
 pub mod organize_pdf;
 pub mod pdf_to_images;
 pub mod scan_to_pdf;
-pub mod split_pdf;
 pub mod unlock_pdf;
 
 use std::path::Path;
@@ -41,8 +39,6 @@ pub trait Tool {
 /// so that tests can bring a scanner of their own.
 pub fn all(scan: ScanToPdfTool) -> Vec<Box<dyn Tool>> {
     vec![
-        Box::new(merge_pdf::MergePdfTool::default()),
-        Box::new(split_pdf::SplitPdfTool::default()),
         Box::new(organize_pdf::OrganizePdfTool::default()),
         Box::new(compress_pdf::CompressPdfTool::default()),
         Box::new(images_to_pdf::ImagesToPdfTool::default()),

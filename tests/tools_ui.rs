@@ -12,7 +12,7 @@ use eframe::egui::{Key, Modifiers};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use image::{Rgb, RgbImage};
-use lopdf::{Dictionary, Document, Object, Stream};
+use lopdf::{Dictionary, Document, Stream};
 use tempfile::TempDir;
 use toolkit::app::ToolkitApp;
 use window::{buttons, click, drop_on, has_button, open_app, wait_until};
@@ -63,82 +63,6 @@ fn choose(app: &mut App, title: &str) {
 fn texts(path: PathBuf) -> Vec<String> {
     let doc = Document::load(path).unwrap();
     (1..=doc.get_pages().len() as u32).map(|page| page_text(&doc, page)).collect()
-}
-
-#[test]
-fn split_saves_the_pages_that_were_clicked() {
-    let dir = TempDir::new().unwrap();
-    let mut app = open_report("Split PDF", &dir);
-    assert!(app.query_by_label("Pick at least one page.").is_some());
-
-    click(&mut app, "2. Page 2");
-    click(&mut app, "4. Page 4");
-    save(&mut app, "Export 2 pages");
-
-    assert_eq!(texts(dir.path().join("report pages.pdf")), ["Two", "Four"]);
-}
-
-#[test]
-fn split_saves_the_pages_that_were_typed() {
-    let dir = TempDir::new().unwrap();
-    let mut app = open_report("Split PDF", &dir);
-
-    let field = app.get_by_role_and_label(Role::TextInput, "Pages, such as 1-3, 7");
-    field.focus();
-    app.run_steps(2);
-    app.get_by_role_and_label(Role::TextInput, "Pages, such as 1-3, 7").type_text("1, 3-4");
-    app.run_steps(4);
-    save(&mut app, "Export 3 pages");
-
-    assert_eq!(texts(dir.path().join("report pages.pdf")), ["One", "Three", "Four"]);
-}
-
-#[test]
-fn split_cuts_a_pdf_into_equal_parts() {
-    let dir = TempDir::new().unwrap();
-    let mut app = open_report("Split PDF", &dir);
-
-    choose(&mut app, "Equal parts");
-    click(&mut app, "More pages");
-    save(&mut app, "Export 2 PDFs");
-
-    let folder = dir.path().join("report pages");
-    assert_eq!(texts(folder.join("report, pages 1-2.pdf")), ["One", "Two"]);
-    assert_eq!(texts(folder.join("report, pages 3-4.pdf")), ["Three", "Four"]);
-}
-
-#[test]
-fn organize_turns_and_removes_pages() {
-    let dir = TempDir::new().unwrap();
-    let mut app = open_report("Organize pages", &dir);
-    assert!(app.query_by_label("Nothing has been changed yet.").is_some());
-
-    click(&mut app, "Remove page 1");
-    click(&mut app, "Turn Page 3 right");
-    save(&mut app, "Export 3 pages");
-
-    let path = dir.path().join("report organized.pdf");
-    let doc = Document::load(&path).unwrap();
-    assert_eq!(texts(path), ["Two", "Three", "Four"]);
-    let rotation = |page| page_dict(&doc, page).get(b"Rotate").and_then(Object::as_i64).ok();
-    assert_eq!([rotation(1), rotation(2), rotation(3)], [None, Some(90), None]);
-}
-
-#[test]
-fn organize_can_take_everything_back() {
-    let dir = TempDir::new().unwrap();
-    let mut app = open_report("Organize pages", &dir);
-    click(&mut app, "Remove page 2");
-    assert!(!has_button(&app, "Export 4 pages"));
-
-    click(&mut app, "Undo (Ctrl+Z)");
-    assert!(has_button(&app, "Export 4 pages"));
-    click(&mut app, "Remove page 2");
-    click(&mut app, "Turn all right");
-    click(&mut app, "Start over");
-
-    assert!(has_button(&app, "Export 4 pages"));
-    assert!(app.query_by_label("Nothing has been changed yet.").is_some());
 }
 
 #[test]
@@ -268,26 +192,62 @@ fn a_password_can_not_be_brought_back_with_undo() {
     assert!(app.query_by_label("Type its password first.").is_some(), "the field is still empty");
 }
 
+/// A plain picture for each name, all in the same folder.
+fn pictures(dir: &TempDir, names: &[&str]) -> Vec<PathBuf> {
+    let save = |name: &&str| {
+        let path = dir.path().join(name);
+        RgbImage::from_pixel(30, 40, Rgb([0, 90, 200])).save(&path).unwrap();
+        path
+    };
+    names.iter().map(save).collect()
+}
+
+fn app_with_pictures(dir: &TempDir) -> App {
+    let mut app = open_app();
+    drop_on(&mut app, &pictures(dir, &["a.png", "b.png", "c.png"]));
+    wait_until(&mut app, |app| has_button(app, "3. c.png, 1 page"));
+    app
+}
+
 #[test]
-fn another_pdf_starts_without_the_pages_typed_before() {
+fn the_preview_goes_through_every_picture_in_order() {
     let dir = TempDir::new().unwrap();
-    let mut app = open_report("Split PDF", &dir);
-    app.get_by_role_and_label(Role::TextInput, "Pages, such as 1-3, 7").focus();
-    app.run_steps(2);
-    app.get_by_role_and_label(Role::TextInput, "Pages, such as 1-3, 7").type_text("9");
+    let mut app = app_with_pictures(&dir);
+    assert!(app.query_by_label("a.png").is_some(), "the first one is selected");
+
+    click(&mut app, "Next page");
+    assert!(app.query_by_label("b.png").is_some());
+    click(&mut app, "Next page");
+    assert!(app.query_by_label("c.png").is_some());
+    click(&mut app, "Previous page");
+    assert!(app.query_by_label("b.png").is_some());
+
+    click(&mut app, "Look inside");
+    assert!(has_button(&app, "Back") && app.query_by_label("b.png").is_some());
+    app.key_press(Key::Escape);
     app.run_steps(4);
-    assert!(app.query_by_label_contains("pages 1 to 4").is_some());
+    assert!(app.get_by_label_contains("b.png, ").is_focused(), "the keyboard keeps its place");
+}
 
-    let longer = TestPdf::with_pages(&["Page"; 10]).save(dir.path(), "longer.pdf");
-    drop_on(&mut app, &[longer]);
-    wait_until(&mut app, |app| has_button(app, "5. Page 5"));
+#[test]
+fn clicking_or_focusing_a_picture_selects_it() {
+    let dir = TempDir::new().unwrap();
+    let mut app = app_with_pictures(&dir);
 
-    assert!(app.query_by_label_contains("pages 1 to").is_none());
+    app.get_by_label_contains("3. c.png, ").focus();
+    app.run_steps(4);
+    assert!(app.query_by_label("c.png").is_some(), "with the keyboard");
+
+    click(&mut app, "2. b.png, 1 page");
+    assert!(app.query_by_label("b.png").is_some(), "with the mouse");
+
+    app.key_press(Key::Delete);
+    app.run_steps(4);
+    assert!(app.query_by_label("c.png").is_some(), "the next one follows when it is removed");
 }
 
 const MORE: &str = "More ways to export";
 const SMALLEST: &str = "Smallest: Images lose some detail";
-const BALANCED: &str = "Balanced: Good on screens and on paper";
 const SHARPEST: &str = "Sharpest: For printing";
 
 /// Opens the menu of the Export button, chooses from it and waits for the result.
@@ -336,25 +296,21 @@ fn page_sizes(path: &Path) -> Vec<String> {
 #[test]
 fn every_tool_exports_and_all_but_compress_offer_more_ways() {
     let dir = TempDir::new().unwrap();
-    for (tool, button) in [
-        ("Split PDF", "Export"),
-        ("Organize pages", "Export 4 pages"),
-        ("Compress PDF", "Export"),
-        ("PDF to images", "Export 4 images"),
-        ("Remove password", "Export"),
-    ] {
+    for (tool, button) in
+        [("Compress PDF", "Export"), ("PDF to images", "Export 4 images"), ("Remove password", "Export")]
+    {
         let app = open_report(tool, &dir);
         assert!(has_button(&app, button), "{tool}: {:?}", buttons(&app));
         assert_eq!(has_button(&app, MORE), tool != "Compress PDF", "{tool}");
     }
-    for tool in ["Merge PDF", "Images to PDF"] {
+    for tool in ["Organize PDF", "Images to PDF"] {
         let mut app = open_app();
         let card = buttons(&app).into_iter().find(|label| label.starts_with(&format!("{tool}: ")));
         click(&mut app, &card.unwrap());
         let photos = [photo(&dir, "1.jpg"), photo(&dir, "2.jpg")];
         let pdfs = [dir.path().join("report.pdf"), dir.path().join("report.pdf")];
-        drop_on(&mut app, if tool == "Merge PDF" { &pdfs } else { &photos });
-        let button = if tool == "Merge PDF" { "Export 8 pages" } else { "Export 2 pages" };
+        drop_on(&mut app, if tool == "Organize PDF" { &pdfs } else { &photos });
+        let button = if tool == "Organize PDF" { "Export 8 pages" } else { "Export 2 pages" };
         wait_until(&mut app, |app| has_button(app, button));
         assert!(has_button(&app, MORE), "{tool}");
     }
@@ -384,40 +340,6 @@ fn a_compressed_export_is_smaller_and_keeps_the_page_size() {
     assert!(size(&compressed) < before / 2, "{} of {before}", size(&compressed));
     assert_eq!(page_sizes(&compressed), pages);
     assert_eq!(size(&full), before, "the first one is untouched");
-}
-
-#[test]
-fn a_file_that_can_not_get_smaller_is_exported_anyway() {
-    let dir = TempDir::new().unwrap();
-    let mut app = open_report("Split PDF", &dir);
-    click(&mut app, "2. Page 2");
-
-    export_as(&mut app, BALANCED);
-
-    assert!(app.query_by_label_contains("so it was exported in full quality").is_some());
-    assert_eq!(texts(dir.path().join("report pages.pdf")), ["Two"]);
-}
-
-#[test]
-fn equal_parts_can_be_compressed() {
-    let dir = TempDir::new().unwrap();
-    let input = photo_pdf(&dir, 2);
-    let mut app = open("Split PDF", &input);
-    wait_until(&mut app, |app| has_button(app, "2. Page 2"));
-    choose(&mut app, "Equal parts");
-
-    export_as(&mut app, SMALLEST);
-
-    let parts: Vec<PathBuf> = std::fs::read_dir(dir.path().join("images pages"))
-        .unwrap()
-        .map(|part| part.unwrap().path())
-        .collect();
-    assert_eq!(parts.len(), 2);
-    assert!(parts.iter().map(|part| size(part)).sum::<u64>() < size(&input) / 2);
-    let left_behind = std::fs::read_dir(dir.path()).unwrap().flatten();
-    assert!(
-        left_behind.into_iter().all(|file| !file.file_name().to_string_lossy().starts_with("unfinished"))
-    );
 }
 
 #[test]

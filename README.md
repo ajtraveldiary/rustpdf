@@ -9,9 +9,7 @@ Home lists the tools and the last eight files you made. That list is kept only o
 
 | Tool | What it does |
 |---|---|
-| [Merge PDF](#merge-pdf) | Joins PDFs into one |
-| [Split PDF](#split-pdf) | Takes pages out, or cuts a PDF into equal parts |
-| [Organize pages](#organize-pages) | Moves, turns and removes pages |
+| [Organize PDF](#organize-pdf) | Merges and splits PDFs, and moves, turns and removes pages |
 | [Compress PDF](#compress-pdf) | Makes a PDF smaller |
 | [Images to PDF](#images-to-pdf) | Puts photos and scans on pages |
 | [Scan to PDF](#scan-to-pdf) | Scans paper, and combines the scans with pages of PDFs |
@@ -37,36 +35,52 @@ exported in full quality, and you are told. PDF to images makes smaller JPGs wit
 Now and then a PNG is smaller; if so, you are told.
 Compress PDF has no arrow, because its choices are on the screen already.
 
-A file dropped on Home opens in Merge PDF, or in Images to PDF if it is a picture. To use another tool, open that
+A file dropped on Home opens in Organize PDF, or in Images to PDF if it is a picture. To use another tool, open that
 tool first.
 
-### Merge PDF
+### Organize PDF
 
-Drop PDFs in, put them in order, type a name and export.
+Merge, split and rearrange in one place. What you drop decides how it starts:
 
-Each PDF is shown as its first page, with its name and page count below. They are merged left to right, then down.
+- **Several PDFs** are shown as stacks. Put them in order and export, and they are merged. Click a stack to turn it
+  into its pages.
+- **One PDF** is shown as its pages. Leave pages out, move or turn them, or cut the PDF into parts.
 
-- **Rearrange:** drag a page. The others make room where it will land; Esc cancels.
-- **Skim it:** move the mouse across a page to leaf through that PDF.
-- **Select it:** click a page to see it larger on the right. The arrows there go through all PDFs in order.
-- **Look inside:** double-click a page, then turn pages with the arrow keys or the mouse wheel. Esc goes back.
-- **Remove:** click the × on a page. The file itself stays where it is, and Undo brings it back to the list.
-- **More:** right-click a page for Move to start, Move to end, Show in folder and Remove.
+Everything goes in the new PDF in the order you see, left to right, then down. Pages of different PDFs can be mixed.
+
+- **Leave out:** click a page, or the tick on a stack. What is dimmed is not exported. Shift+click does a whole range.
+  With one PDF you can also type the pages you want, such as `1-3, 7`.
+- **Rearrange:** drag a page or a stack. The others make room where it will land; Esc cancels. Sort by name puts
+  stacks in order.
+- **Turn, look closer, remove:** use the buttons on a page, or right-click it. Turn all right turns every page that is
+  not left out. Stacks can't be turned until they are pages.
+- **Skim a stack:** move the mouse across it to leaf through that PDF.
+- **Start over:** puts every PDF back as it was when you added it. Undo takes that back too.
+
+Then choose what to make:
+
+- **One PDF:** everything together.
+- **Equal parts:** choose how many pages each PDF gets. The parts go in a new folder, and can run from one PDF into the
+  next. Under each page you see which part it is in.
 
 | Keys | |
 |---|---|
 | Ctrl+O | Add PDFs |
-| Ctrl+Z | Undo the last change to the list |
-| Arrow keys, Enter | Choose a PDF, look inside |
-| Alt+arrow keys | Move the chosen PDF |
-| Delete | Take the chosen PDF off the list |
+| Ctrl+Z | Undo the last change |
+| Arrow keys | Choose a page or stack |
+| Enter | Leave the chosen page out or take it back, or turn the chosen stack into pages |
+| Alt+arrow keys | Move it |
+| Delete | Remove it. The file itself stays where it is |
 | Ctrl+scroll | Larger or smaller pages |
 
-The page pictures are only for looking at. A merge never uses them, so a page that looks slightly off here is
-still merged exactly.
+Pages are copied as they are, never turned into images, so text stays selectable, including the hidden text in scanned
+(OCR) PDFs. The page pictures are only for looking at: a page that looks slightly off here is still copied exactly.
 
-Pages are copied as they are, never turned into images, so text stays selectable, including the hidden
-text in scanned (OCR) PDFs.
+Nothing from the pages you leave out stays in the new file: their pictures, bookmarks, comments and form answers are
+removed too. Scripts, attached files, accessibility tags and details about the whole document could mention those
+pages, so they are left out as well.
+
+When pages of several PDFs come together:
 
 | Kept | Not kept |
 |---|---|
@@ -76,27 +90,11 @@ text in scanned (OCR) PDFs.
 | Bookmarks, grouped under each file's name | Document scripts, which some forms use to calculate (you get a warning) |
 | | Page labels such as i, ii, iii, and accessibility tags |
 
-If a damaged PDF has a page that can't be fully read, the merge still runs and names the file and page to check.
+If a damaged PDF has a page that can't be fully read, the export still runs and names the file and page to check.
 
 A button inside a form, such as Reset, that refers to a renamed field by its old name will not follow the rename.
 
-A PDF that needs a password is refused by name. Make a copy with Remove password first.
-
-### Split PDF
-
-- **Pages I pick:** click pages, or type them, such as `1-3, 7`. Shift+click picks a whole range. They go together
-  in one new PDF, in their usual order.
-- **Equal parts:** choose how many pages each PDF gets. The parts go in a new folder.
-
-Nothing from the pages you leave out stays in the new file: their pictures, bookmarks, comments and form answers are
-removed too. Scripts, attached files, accessibility tags and details about the whole document could mention those
-pages, so they are left out as well. You get a warning when scripts or attached files were left out, or when a page
-is too damaged to be sure.
-
-### Organize pages
-
-Drag pages into order, turn them, or remove some. Right-click a page for more, and use Ctrl+Z to undo. When pages
-are removed, the same things are left out as in Split PDF.
+A PDF that needs a password can't be used. Make a copy with Remove password first.
 
 ### Compress PDF
 
@@ -138,7 +136,8 @@ turns it into its pages. Undo makes it a stack again.
 - **Turn, look closer, remove:** use the buttons on a page, or right-click it.
 
 Export puts everything that is not left out in one new PDF, in the order you see. Scans get the size of the paper.
-Pages of PDFs are copied as they are. When pages are left out, the same things are left out as in Split PDF.
+Pages of PDFs are copied as they are. When pages are left out, the same things are left out as in
+Organize PDF.
 
 Scans are kept only until you close the app, which asks first if they are not saved. They stay when you use another
 tool. If the app or Windows crashes, they can be left in `%TEMP%`, in a folder that starts with `toolkit scans`.

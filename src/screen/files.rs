@@ -7,7 +7,7 @@ use super::undo::{Undo, moved};
 use crate::pdf::output::file_name;
 
 /// Tells list entries apart, even when the same PDF was added twice.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FileId(u64);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,7 +81,7 @@ impl FileList {
 }
 
 /// Orders names the way File Explorer does: "Part 2" comes before "Part 10".
-fn compare_names(a: &str, b: &str) -> Ordering {
+pub fn compare_names(a: &str, b: &str) -> Ordering {
     let (a_lower, b_lower) = (a.to_lowercase(), b.to_lowercase());
     let (mut left, mut right) = (a_lower.as_str(), b_lower.as_str());
     while !left.is_empty() && !right.is_empty() {

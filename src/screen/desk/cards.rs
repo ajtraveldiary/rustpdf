@@ -1,12 +1,12 @@
 //! What lies on the desk: scanned pages, whole PDFs as stacks, and pages of stacks that were taken apart.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use super::assemble::Part;
-use crate::pdf::{PageChoice, Turn};
+use crate::pdf::{PageChoice, Part, Turn};
 use crate::scanner::ScannedPage;
-use crate::screen::files::InputFile;
+use crate::screen::files::{FileId, InputFile, compare_names};
 use crate::screen::grid::Card;
 use crate::screen::undo::{Undo, moved};
 
@@ -30,6 +30,14 @@ impl DeskCard {
     /// The PDF that a page was taken out of.
     pub fn origin(&self) -> Option<String> {
         matches!(self.content, Content::PdfPage(_)).then(|| self.file.name())
+    }
+
+    /// The page of a PDF that it is, if it is one.
+    fn pdf_page(&self) -> Option<PageChoice> {
+        match self.content {
+            Content::PdfPage(choice) => Some(choice),
+            _ => None,
+        }
     }
 
     fn turned(&self, turn: impl Fn(Turn) -> Turn) -> Self {
@@ -103,13 +111,41 @@ impl Desk {
 
     /// Adds each PDF as a stack.
     pub fn add_pdfs(&mut self, paths: Vec<PathBuf>) {
-        let mut cards = self.cards().to_vec();
+        let cards = self.cards().to_vec();
+        self.add_pdfs_to(cards, paths);
+    }
+
+    /// Like `add_pdfs`, but if the only PDF lies there as it was opened, it becomes a stack first. Its pages
+    /// would only push the new ones away.
+    pub fn add_pdfs_beside(&mut self, paths: Vec<PathBuf>, page_count: Option<usize>) {
+        if self.is_one_untouched_pdf(page_count) && !paths.is_empty() {
+            let stack = self.fresh(None);
+            self.add_pdfs_to(stack, paths);
+        } else {
+            self.add_pdfs(paths);
+        }
+    }
+
+    fn add_pdfs_to(&mut self, mut cards: Vec<DeskCard>, paths: Vec<PathBuf>) {
         for path in paths {
             let id = self.new_id();
-            let file = Arc::new(InputFile::alone(id, path));
-            cards.push(DeskCard { id, file, content: Content::Stack, wanted: true });
+            cards.push(self.stack(Arc::new(InputFile::alone(id, path))));
         }
         self.cards.set(cards);
+    }
+
+    fn stack(&mut self, file: Arc<InputFile>) -> DeskCard {
+        DeskCard { id: self.new_id(), file, content: Content::Stack, wanted: true }
+    }
+
+    fn pages(&mut self, file: &Arc<InputFile>, page_count: usize) -> Vec<DeskCard> {
+        let page = |page| DeskCard {
+            id: self.new_id(),
+            file: file.clone(),
+            content: Content::PdfPage(PageChoice { page, turn: Turn::default() }),
+            wanted: true,
+        };
+        (0..page_count).map(page).collect()
     }
 
     /// Adds a page that was just scanned. Undo leaves it alone, because it could only be brought back by
@@ -128,16 +164,105 @@ impl Desk {
             return;
         };
         let stack = self.cards()[place].clone();
-        let pages: Vec<DeskCard> = (0..page_count)
-            .map(|page| DeskCard {
-                id: self.new_id(),
-                content: Content::PdfPage(PageChoice { page, turn: Turn::default() }),
-                ..stack.clone()
-            })
-            .collect();
+        let pages = self.pages(&stack.file, page_count);
+        let pages = pages.into_iter().map(|page| DeskCard { wanted: stack.wanted, ..page });
         let mut cards = self.cards().to_vec();
         cards.splice(place..=place, pages);
         self.cards.set(cards);
+    }
+
+    /// Every PDF that is on the desk or has a page there, in the order they were added.
+    pub fn files(&self) -> Vec<Arc<InputFile>> {
+        let pdfs = self.cards().iter().filter(|card| !matches!(card.content, Content::Scan { .. }));
+        let files: BTreeMap<FileId, &Arc<InputFile>> = pdfs.map(|card| (card.file.id, &card.file)).collect();
+        files.into_values().cloned().collect()
+    }
+
+    /// The PDF, if there is nothing else on the desk than that one or pages of it.
+    pub fn only_file(&self) -> Option<&Arc<InputFile>> {
+        let first = self.cards().first()?;
+        let is_alone = !self.has_scans() && self.cards().iter().all(|card| card.file.id == first.file.id);
+        is_alone.then_some(&first.file)
+    }
+
+    /// How the PDFs lie there when they have just been added: one as its pages, if it is known how many it
+    /// has, and several as stacks.
+    fn fresh(&mut self, page_count: Option<usize>) -> Vec<DeskCard> {
+        let files = self.files();
+        match (&files[..], page_count) {
+            ([file], Some(count)) => self.pages(file, count),
+            _ => files.into_iter().map(|file| self.stack(file)).collect(),
+        }
+    }
+
+    /// Lays out the pages of the only PDF. That belongs to adding it, so it is not a step to undo.
+    pub fn open_only_pdf(&mut self, page_count: usize) {
+        let pages = self.fresh(Some(page_count));
+        self.cards.replace(pages);
+    }
+
+    /// Puts back every PDF as it was when it was added. Not for a desk with scans, which would be lost.
+    pub fn start_over(&mut self, page_count: Option<usize>) {
+        let cards = self.fresh(page_count);
+        self.cards.set(cards);
+    }
+
+    /// Whether starting over would change nothing. `page_count` is that of the only PDF.
+    pub fn is_fresh(&self, page_count: Option<usize>) -> bool {
+        if self.only_file().is_some() {
+            let is_open = page_count.is_none() || !self.cards()[0].is_whole_file();
+            return is_open && self.is_one_untouched_pdf(page_count);
+        }
+        let stacks = self.cards().iter().all(|card| card.wanted && card.is_whole_file());
+        stacks && self.cards().is_sorted_by_key(|card| card.file.id)
+    }
+
+    /// Whether the new PDF would only be a copy of one that exists.
+    pub fn is_one_untouched_pdf(&self, page_count: Option<usize>) -> bool {
+        let as_before = |(page, card): (usize, &DeskCard)| {
+            card.wanted && card.pdf_page() == Some(PageChoice { page, turn: Turn::default() })
+        };
+        self.only_file().is_some()
+            && match self.cards() {
+                [stack] if stack.is_whole_file() => stack.wanted,
+                cards => Some(cards.len()) == page_count && cards.iter().enumerate().all(as_before),
+            }
+    }
+
+    /// Whether there are only stacks, which have names to sort by.
+    pub fn has_only_stacks(&self) -> bool {
+        self.cards().iter().all(DeskCard::is_whole_file)
+    }
+
+    pub fn sort_by_name(&mut self) {
+        let mut cards = self.cards().to_vec();
+        cards.sort_by(|a, b| compare_names(&a.name(), &b.name()));
+        self.cards.set(cards);
+    }
+
+    /// The pages of the only PDF that are on the desk, and those of them that go in the new one. Nothing if
+    /// it is a stack, or if there is more on the desk.
+    pub fn pages_of_only_pdf(&self) -> Option<(BTreeSet<usize>, BTreeSet<usize>)> {
+        self.only_file()?;
+        let on_desk: Option<BTreeSet<usize>> =
+            self.cards().iter().map(|card| Some(card.pdf_page()?.page)).collect();
+        let wanted = self.cards().iter().filter(|card| card.wanted);
+        Some((on_desk?, wanted.filter_map(|card| Some(card.pdf_page()?.page)).collect()))
+    }
+
+    /// Picks these pages of the only PDF, and no others.
+    pub fn want_pages(&mut self, pages: &BTreeSet<usize>) {
+        let cards = self.cards().iter().map(|card| {
+            let wanted = card.pdf_page().is_some_and(|choice| pages.contains(&choice.page));
+            DeskCard { wanted, ..card.clone() }
+        });
+        self.cards.set(cards.collect());
+    }
+
+    /// Turns every page that goes in the new PDF. Stacks can't be turned.
+    pub fn turn_all_right(&mut self) {
+        let turned = |card: &DeskCard| if card.wanted { card.turned(Turn::right) } else { card.clone() };
+        self.cards.set(self.cards().iter().map(turned).collect());
     }
 
     /// Picks a card, or not if it was. With `through`, every card since the last one follows it.
@@ -201,8 +326,7 @@ impl Desk {
 
     /// Every PDF on the desk, also those that are left out.
     pub fn originals(&self) -> Vec<PathBuf> {
-        let pdfs = self.cards().iter().filter(|card| !matches!(card.content, Content::Scan { .. }));
-        pdfs.map(|card| card.file.path.clone()).collect()
+        self.files().iter().map(|file| file.path.clone()).collect()
     }
 
     /// The files and parts that make the new PDF.
@@ -315,5 +439,67 @@ mod tests {
 
         assert_eq!(names(&desk), ["Scan 1", "Scan 2", "Scan 3"]);
         assert!(!desk.can_undo());
+    }
+
+    fn only(name: &str, page_count: usize) -> Desk {
+        let mut desk = Desk::default();
+        desk.add_pdfs(vec![name.into()]);
+        desk.open_only_pdf(page_count);
+        desk
+    }
+
+    #[test]
+    fn a_pdf_that_was_only_opened_makes_room_for_others() {
+        let mut desk = only("a.pdf", 2);
+        assert_eq!(names(&desk), ["Page 1", "Page 2"]);
+        desk.add_pdfs_beside(vec!["b.pdf".into()], Some(2));
+        assert_eq!(names(&desk), ["a.pdf", "b.pdf"]);
+
+        desk.undo();
+        assert_eq!(names(&desk), ["Page 1", "Page 2"]);
+        desk.move_to(id(&desk, "Page 2"), 0);
+        desk.add_pdfs_beside(vec!["b.pdf".into()], Some(2));
+        assert_eq!(names(&desk), ["Page 2", "Page 1", "b.pdf"], "what was changed stays");
+    }
+
+    #[test]
+    fn opening_the_only_pdf_is_not_a_step_to_undo() {
+        let mut desk = only("a.pdf", 2);
+
+        desk.undo();
+
+        assert!(desk.cards().is_empty() && !desk.can_undo());
+    }
+
+    #[test]
+    fn starting_over_brings_back_pages_and_their_order() {
+        let mut desk = only("a.pdf", 3);
+        assert!(desk.is_fresh(Some(3)) && desk.is_one_untouched_pdf(Some(3)));
+        desk.remove(id(&desk, "Page 2"));
+        desk.turn(id(&desk, "Page 1"), Turn::right);
+        assert!(!desk.is_fresh(Some(3)) && !desk.is_one_untouched_pdf(Some(3)));
+
+        desk.start_over(Some(3));
+        assert_eq!(names(&desk), ["Page 1", "Page 2", "Page 3"]);
+        assert!(desk.is_fresh(Some(3)));
+
+        desk.add_pdfs(vec!["b.pdf".into()]);
+        assert!(!desk.is_fresh(None) && !desk.is_one_untouched_pdf(None));
+        desk.start_over(None);
+        assert_eq!(names(&desk), ["a.pdf", "b.pdf"]);
+        assert!(desk.is_fresh(None));
+    }
+
+    #[test]
+    fn picks_pages_of_the_only_pdf_by_their_number_in_it() {
+        let mut desk = only("a.pdf", 4);
+        desk.move_to(id(&desk, "Page 4"), 0);
+        desk.remove(id(&desk, "Page 2"));
+
+        desk.want_pages(&[0, 3].into());
+
+        assert_eq!(desk.pages_of_only_pdf(), Some(([0, 2, 3].into(), [0, 3].into())));
+        desk.add_pdfs(vec!["b.pdf".into()]);
+        assert_eq!(desk.pages_of_only_pdf(), None);
     }
 }

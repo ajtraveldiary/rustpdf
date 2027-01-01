@@ -37,13 +37,12 @@ impl JoinTask for ImagesToPdf {
     };
     const ICON: &'static str = icon::PICTURES;
     const COLOR: Color32 = tool_color::GREEN;
-    const MIN_FILES: usize = 1;
 
     fn accepts(path: &Path) -> bool {
         is_picture(path)
     }
 
-    fn action(&self, files: usize, _pages: Option<usize>) -> String {
+    fn action(&self, files: usize) -> String {
         if files > 0 { format!("Export {}", page_count_text(files)) } else { "Export".to_string() }
     }
 

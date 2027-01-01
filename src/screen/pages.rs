@@ -14,7 +14,7 @@ use super::job::Work;
 use super::paper::{A4_RATIO, paint_problem, paint_tile};
 use super::previews::Previews;
 use super::save::{Plan, SavePanel};
-use super::undo::{Undo, moved};
+use super::undo::Undo;
 use super::viewer::{Leaf, Viewer};
 use super::{
     CARD_WIDTHS, DEFAULT_CARD_WIDTH, MARGIN, OPEN_SHORTCUT, SLIDER_NEEDS, count_text, dropped_files,
@@ -46,10 +46,6 @@ pub trait PageTask: Default + 'static {
 
     /// What can be done with the pages.
     fn mode(&self) -> Mode;
-    /// The small text under the page at a place in the grid.
-    fn note(&self, _place: usize) -> String {
-        String::new()
-    }
     /// Another PDF was opened.
     fn opened(&mut self) {}
     /// Something was saved.
@@ -67,25 +63,18 @@ pub trait PageTask: Default + 'static {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PageCard {
     file: Arc<InputFile>,
-    choice: PageChoice,
-}
-
-impl PageCard {
-    fn turned(&self, turn: impl Fn(Turn) -> Turn) -> Self {
-        let choice = PageChoice { turn: turn(self.choice.turn), ..self.choice };
-        Self { choice, ..self.clone() }
-    }
+    page: usize,
 }
 
 impl Card for PageCard {
     type Id = usize;
 
     fn id(&self) -> usize {
-        self.choice.page
+        self.page
     }
 
     fn name(&self) -> String {
-        format!("Page {}", self.choice.page + 1)
+        format!("Page {}", self.page + 1)
     }
 
     fn file(&self) -> &InputFile {
@@ -93,7 +82,7 @@ impl Card for PageCard {
     }
 
     fn page(&self) -> PageChoice {
-        self.choice
+        PageChoice { page: self.page, turn: Turn::default() }
     }
 
     fn is_whole_file(&self) -> bool {
@@ -101,21 +90,15 @@ impl Card for PageCard {
     }
 
     fn remove_label(&self) -> String {
-        format!("Remove page {}", self.choice.page + 1)
+        format!("Remove page {}", self.page + 1)
     }
-}
-
-/// The user's changes to the pages, which can be undone.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-struct Arrangement {
-    cards: Vec<PageCard>,
-    picked: BTreeSet<usize>,
 }
 
 /// The PDF that is open.
 pub struct Pages {
     file: Arc<InputFile>,
-    arrangement: Undo<Arrangement>,
+    cards: Vec<PageCard>,
+    picked: Undo<BTreeSet<usize>>,
     /// How many pages it has, once it has been read.
     count: Option<Result<usize, OpenProblem>>,
     /// The page a click with Shift counts from.
@@ -124,7 +107,8 @@ pub struct Pages {
 
 impl Pages {
     fn new(file: InputFile) -> Self {
-        Self { file: Arc::new(file), arrangement: Undo::default(), count: None, last_picked: None }
+        let (cards, picked) = (Vec::new(), Undo::default());
+        Self { file: Arc::new(file), cards, picked, count: None, last_picked: None }
     }
 
     pub fn path(&self) -> &Path {
@@ -140,27 +124,13 @@ impl Pages {
         self.count.and_then(Result::err)
     }
 
-    pub fn choices(&self) -> Vec<PageChoice> {
-        self.arrangement.now().cards.iter().map(|card| card.choice).collect()
-    }
-
-    /// Whether the pages are still as they are in the original.
-    pub fn is_unchanged(&self) -> bool {
-        let cards = &self.arrangement.now().cards;
-        let as_before = |(place, card): (usize, &PageCard)| {
-            card.choice == PageChoice { page: place, turn: Turn::default() }
-        };
-        cards.len() == self.count() && cards.iter().enumerate().all(as_before)
-    }
-
     /// The picked pages, counting from zero.
     pub fn picked(&self) -> &BTreeSet<usize> {
-        &self.arrangement.now().picked
+        self.picked.now()
     }
 
     pub fn pick(&mut self, picked: BTreeSet<usize>) {
-        let cards = self.arrangement.now().cards.clone();
-        self.arrangement.set(Arrangement { cards, picked });
+        self.picked.set(picked);
     }
 
     /// Picks a page, or not if it was. With `through`, every page since the last one follows it.
@@ -176,43 +146,6 @@ impl Pages {
         self.pick(picked);
     }
 
-    fn arrange(&mut self, change: impl FnOnce(&[PageCard]) -> Vec<PageCard>) {
-        let now = self.arrangement.now();
-        let new = Arrangement { cards: change(&now.cards), picked: now.picked.clone() };
-        self.arrangement.set(new);
-    }
-
-    fn turn(&mut self, page: usize, turn: impl Fn(Turn) -> Turn) {
-        let turned = |card: &PageCard| if card.id() == page { card.turned(&turn) } else { card.clone() };
-        self.arrange(|cards| cards.iter().map(turned).collect());
-    }
-
-    pub fn turn_all_right(&mut self) {
-        self.arrange(|cards| cards.iter().map(|card| card.turned(Turn::right)).collect());
-    }
-
-    /// Puts every page back as it is in the original.
-    pub fn start_over(&mut self) {
-        let card = |page| self.card(page);
-        let cards = (0..self.count()).map(card).collect();
-        self.arrange(|_| cards);
-    }
-
-    fn card(&self, page: usize) -> PageCard {
-        PageCard { file: self.file.clone(), choice: PageChoice { page, turn: Turn::default() } }
-    }
-
-    fn move_to(&mut self, page: usize, to: usize) {
-        self.arrange(|cards| match cards.iter().position(|card| card.id() == page) {
-            Some(from) => moved(cards, from, to),
-            None => cards.to_vec(),
-        });
-    }
-
-    fn remove(&mut self, page: usize) {
-        self.arrange(|cards| cards.iter().filter(|card| card.id() != page).cloned().collect());
-    }
-
     /// Lays out the pages as soon as it is known how many there are.
     fn read(&mut self, previews: &mut Previews, all_picked: bool) {
         if self.count.is_some() {
@@ -220,9 +153,9 @@ impl Pages {
         }
         self.count = previews.page_count(&self.file);
         let count = self.count();
-        let picked = if all_picked { (0..count).collect() } else { BTreeSet::new() };
-        self.arrangement =
-            Undo::new(Arrangement { cards: (0..count).map(|page| self.card(page)).collect(), picked });
+        self.picked = Undo::new(if all_picked { (0..count).collect() } else { BTreeSet::new() });
+        let card = |page| PageCard { file: self.file.clone(), page };
+        self.cards = (0..count).map(card).collect();
     }
 }
 
@@ -331,13 +264,10 @@ impl<T: PageTask> PageScreen<T> {
         else {
             return false;
         };
-        let choices = pages.choices();
         let leaves: Vec<Leaf> =
-            choices.iter().map(|choice| Leaf { file: &pages.file, choice: *choice }).collect();
+            pages.cards.iter().map(|card| Leaf { file: &pages.file, choice: card.page() }).collect();
         if !viewer.show(ui, &leaves, previews) {
-            if let Some(choice) = choices.get(viewer.page) {
-                self.grid.focus(choice.page);
-            }
+            self.grid.focus(viewer.page);
             self.viewer = None;
             ui.ctx().request_repaint();
         }
@@ -383,7 +313,7 @@ impl<T: PageTask> PageScreen<T> {
                 ui.add_space(8.0);
                 if self.task.mode() != Mode::Look {
                     let can_undo =
-                        editable && self.pages.as_ref().is_some_and(|pages| pages.arrangement.can_undo());
+                        editable && self.pages.as_ref().is_some_and(|pages| pages.picked.can_undo());
                     if theme::icon_button(ui, icon::UNDO, "Undo (Ctrl+Z)", can_undo).clicked() {
                         self.undo();
                     }
@@ -417,32 +347,28 @@ impl<T: PageTask> PageScreen<T> {
         }
         zoom_cards(ui, &mut self.card_width);
         let mode = self.task.mode();
-        let Arrangement { cards, picked } = pages.arrangement.now();
+        let picked = pages.picked.now();
         let contents = Contents {
-            cards,
+            cards: &pages.cards,
             card_width: self.card_width,
             mode,
             editable: !self.save.is_busy(),
             is_marked: &|page| mode == Mode::Pick && picked.contains(&page),
-            note: &|place| self.task.note(place),
+            note: &|_| String::new(),
         };
         let Some(action) = self.grid.show(ui, &contents, previews) else {
             return;
         };
         match action {
             Action::Look { card, .. } => {
-                let place = cards.iter().position(|page| page.id() == card).unwrap_or(0);
-                self.viewer = Some(Viewer::new(pages.file.id, place));
+                self.viewer = Some(Viewer::new(pages.file.id, card));
                 return;
             }
             Action::Select { card, .. } if mode == Mode::Pick => {
                 pages.toggle(card, ui.input(|input| input.modifiers.shift));
             }
-            Action::Move { card, to } => pages.move_to(card, to),
-            Action::Remove(card) => pages.remove(card),
-            Action::TurnRight(card) => pages.turn(card, Turn::right),
-            Action::TurnLeft(card) => pages.turn(card, Turn::left),
-            Action::Select { .. } | Action::ShowInFolder(_) | Action::Spread(_) => return,
+            // Pages are only picked here.
+            _ => return,
         }
         self.save.work_changed();
         ui.ctx().request_repaint();
@@ -477,7 +403,7 @@ impl<T: PageTask> PageScreen<T> {
 
     fn undo(&mut self) {
         if let Some(pages) = &mut self.pages {
-            pages.arrangement.undo();
+            pages.picked.undo();
             self.save.work_changed();
         }
     }
@@ -486,7 +412,7 @@ impl<T: PageTask> PageScreen<T> {
         if ui.input_mut(|input| input.consume_shortcut(&OPEN_SHORTCUT)) {
             self.pick_file(window);
         }
-        if self.pages.as_ref().is_some_and(|pages| pages.arrangement.can_undo()) && undo_pressed(ui) {
+        if self.pages.as_ref().is_some_and(|pages| pages.picked.can_undo()) && undo_pressed(ui) {
             self.undo();
         }
     }
