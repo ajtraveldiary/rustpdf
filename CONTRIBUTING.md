@@ -66,6 +66,7 @@ subject doesn't make it clear.
 | `src/app.rs` | The window: the list on the left and the chosen screen |
 | `src/closing.rs` | Asks before the window closes, if that would lose work |
 | `src/home.rs` | Home |
+| `src/update/` | Updates the app: `server.rs` asks GitHub, `install.rs` replaces the program |
 | `src/recent.rs` | The list of files made lately |
 | `src/store.rs` | Reads and saves the small files in which the app remembers things |
 | `src/folders.rs` | Where the user's documents are |
@@ -84,7 +85,9 @@ subject doesn't make it clear.
 | `tests/organize_ui.rs`, `tools_ui.rs` | Tests that use the whole app without opening a window |
 | `tests/scan_to_pdf.rs` | Both kinds of test for Scan to PDF, with a pretend scanner |
 | `tests/real_scanner.rs` | Uses the scanner on your PC, only when asked for |
-| `tests/common/` | Builds small PDFs, and drives the window |
+| `tests/update.rs` | Updates the app from a pretend GitHub |
+| `tests/common/` | Builds small PDFs, drives the window, and pretends to be GitHub |
+| `.github/workflows/release.yml` | Checks pull requests, and publishes releases |
 
 Most files start with a `//!` line that says what they are for.
 
@@ -97,7 +100,7 @@ Most files start with a `//!` line that says what they are for.
 - **Tell the user what a tool can't keep.** Add a warning, or list it under "Not kept" in the README.
 - **The window never waits.** Slow work runs on another thread; see `job.rs` and `previews.rs` in
   `src/screen/`. Long work counts its steps in a `Progress`, which also stops it when the user cancels.
-- **The app works offline.**
+- **The app works offline.** Only `src/update/` goes online, and only when the user clicks Check for updates.
 
 ## Tests
 
@@ -127,6 +130,22 @@ that fails because of it. Build PDFs with `TestPdf` and write files only to a `T
    `Tool` itself. `src/tools/organize_pdf/` does, and builds its screen around `DeskView` from `src/screen/desk/`.
 3. In `src/tools/mod.rs`, add `pub mod rotate_pdf;` and one line to the list in `all()`.
 4. Describe the tool in the [README](README.md).
+
+## Publishing a version
+
+1. Raise `version` in `Cargo.toml`, run `cargo check` so that `Cargo.lock` follows, and get that into `main`.
+2. Tag that commit with the same number and push the tag:
+
+```powershell
+git tag v0.3.0
+```
+
+```powershell
+git push origin v0.3.0
+```
+
+GitHub runs all checks, builds `toolkit.exe` and publishes the release. From then on the app offers it as an update.
+It looks for a file with exactly that name, so don't rename it.
 
 ## Release build
 

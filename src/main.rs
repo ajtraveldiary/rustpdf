@@ -4,6 +4,7 @@
 use eframe::egui;
 use toolkit::app::ToolkitApp;
 use toolkit::recent::RecentFiles;
+use toolkit::update::Updates;
 
 const ICON: &[u8] = include_bytes!("../assets/icon/icon.png");
 const WINDOW_SIZE: [f32; 2] = [1280.0, 800.0];
@@ -21,6 +22,10 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "Toolkit",
         options,
-        Box::new(|cc| Ok(Box::new(ToolkitApp::new(&cc.egui_ctx, RecentFiles::of_this_user())))),
+        Box::new(|cc| {
+            let app = ToolkitApp::new(&cc.egui_ctx, RecentFiles::of_this_user());
+            Updates::of_this_app().remove_leftovers();
+            Ok(Box::new(app))
+        }),
     )
 }

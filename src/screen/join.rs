@@ -119,6 +119,10 @@ impl<T: JoinTask> Tool for JoinScreen<T> {
         }
     }
 
+    fn is_busy(&self) -> bool {
+        self.save.is_busy()
+    }
+
     fn update(&mut self, recent: &mut RecentFiles) {
         self.save.update(recent);
     }

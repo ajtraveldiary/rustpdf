@@ -11,6 +11,7 @@ use crate::recent::RecentFiles;
 use crate::theme::{self, COLORS, icon};
 use crate::tools::scan_to_pdf::ScanToPdfTool;
 use crate::tools::{self, Tool};
+use crate::update::Updates;
 
 const SIDEBAR_WIDTH: f32 = 216.0;
 /// Only icons are left of the sidebar when the window is narrow.
@@ -32,6 +33,7 @@ pub struct ToolkitApp {
     home: Home,
     recent: RecentFiles,
     closing: Closing,
+    updates: Updates,
 }
 
 impl ToolkitApp {
@@ -47,7 +49,13 @@ impl ToolkitApp {
             home: Home::default(),
             recent,
             closing: Closing::default(),
+            updates: Updates::of_this_app(),
         }
+    }
+
+    /// The same app, updated from elsewhere. For tests.
+    pub fn with_updates(self, updates: Updates) -> Self {
+        Self { updates, ..self }
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui, narrow: bool) {
@@ -67,6 +75,22 @@ impl ToolkitApp {
             if sidebar_item(ui, icon, name, screen == self.screen, narrow).clicked() {
                 self.screen = screen;
             }
+        }
+        ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| self.update_item(ui, narrow));
+    }
+
+    /// At the bottom of the sidebar: which version this is, and a button to get a newer one.
+    fn update_item(&mut self, ui: &mut egui::Ui, narrow: bool) {
+        let version = format!("Version {}", self.updates.version());
+        if !narrow {
+            ui.horizontal(|ui| {
+                ui.add_space(ITEM_PADDING);
+                ui.label(egui::RichText::new(&version).size(12.0).color(COLORS.muted));
+            });
+        }
+        let item = sidebar_item(ui, icon::REFRESH, self.updates.button(), false, narrow);
+        if item.on_hover_text(version).clicked() {
+            self.updates.clicked(ui.ctx());
         }
     }
 
@@ -97,12 +121,17 @@ impl eframe::App for ToolkitApp {
             self.screen = Screen::Tool(self.tool_for(Some(&path)));
         }
         let unsaved = self.tools.iter().enumerate().find_map(|(index, tool)| Some((index, tool.unsaved()?)));
+        let was_asking = self.closing.is_asking();
         if self.closing.asks(ui.ctx(), unsaved.map(|(_, reason)| reason))
             && let Some((tool, _)) = unsaved
         {
             // Behind the question is what it is about.
             self.screen = Screen::Tool(tool);
         }
+        if was_asking && !self.closing.is_asking() && !self.closing.is_decided() {
+            self.updates.stay_open();
+        }
+        self.updates.show(ui.ctx(), self.tools.iter().any(|tool| tool.is_busy()));
         let narrow = ui.available_width() < NARROW_WINDOW;
         egui::Panel::left("sidebar")
             .exact_size(if narrow { NARROW_SIDEBAR_WIDTH } else { SIDEBAR_WIDTH })
@@ -120,6 +149,10 @@ impl eframe::App for ToolkitApp {
                 }
             },
         );
+    }
+
+    fn on_exit(&mut self) {
+        self.updates.on_exit();
     }
 }
 

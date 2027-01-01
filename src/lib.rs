@@ -10,3 +10,4 @@ mod screen;
 mod store;
 pub mod theme;
 pub mod tools;
+pub mod update;

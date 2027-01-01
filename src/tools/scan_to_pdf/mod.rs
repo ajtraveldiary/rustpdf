@@ -67,6 +67,10 @@ impl Tool for ScanToPdfTool {
         self.view.drop_text(count)
     }
 
+    fn is_busy(&self) -> bool {
+        self.view.save.is_busy()
+    }
+
     fn update(&mut self, recent: &mut RecentFiles) {
         if self.view.save.update(recent) {
             self.has_new_scans = false;

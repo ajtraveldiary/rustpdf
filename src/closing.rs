@@ -13,6 +13,15 @@ pub struct Closing {
 }
 
 impl Closing {
+    /// Whether the question is on the screen.
+    pub fn is_asking(&self) -> bool {
+        self.is_asking
+    }
+
+    pub fn is_decided(&self) -> bool {
+        self.is_decided
+    }
+
     /// Keeps the window open while the user decides. `unsaved` says what would be lost, if anything.
     /// Returns whether the question is on the screen.
     pub fn asks(&mut self, ctx: &egui::Context, unsaved: Option<&str>) -> bool {

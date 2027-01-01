@@ -65,6 +65,10 @@ impl Tool for OrganizePdfTool {
         self.view.drop_text(count)
     }
 
+    fn is_busy(&self) -> bool {
+        self.view.save.is_busy()
+    }
+
     fn update(&mut self, recent: &mut RecentFiles) {
         self.view.save.update(recent);
     }

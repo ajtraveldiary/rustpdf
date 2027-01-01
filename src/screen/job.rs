@@ -94,7 +94,8 @@ impl Drop for Job {
     }
 }
 
-struct RepaintOnDrop(egui::Context);
+/// Wakes the window when a thread ends, however that happens.
+pub struct RepaintOnDrop(pub egui::Context);
 
 impl Drop for RepaintOnDrop {
     fn drop(&mut self) {

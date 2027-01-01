@@ -1,6 +1,8 @@
 //! Scanning, and combining scans with pages of PDFs. The scanner is a pretend one.
 
 mod common;
+#[path = "common/github.rs"]
+mod github;
 #[path = "common/window.rs"]
 mod window;
 
@@ -12,14 +14,16 @@ use std::time::Duration;
 
 use common::{TestPdf, dict_at, page_dict, page_text, resolve};
 use eframe::egui::accesskit::Role;
-use eframe::egui::{ViewportCommand, ViewportEvent, ViewportId};
+use eframe::egui::{ViewportCommand, ViewportEvent, ViewportId, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
+use github::GitHub;
 use image::{GrayImage, ImageFormat, Luma, Rgb, RgbImage};
 use lopdf::{Dictionary, Document, Object, Stream};
 use tempfile::TempDir;
 use toolkit::app::ToolkitApp;
 use toolkit::pdf::{Assembled, IfTaken, PageChoice, Part, PdfError, Progress, Turn, assemble};
+use toolkit::recent::RecentFiles;
 use toolkit::scanner::{
     Abilities, ColorMode, Deliver, PaperSource, Picture, ScanError, ScannedPage, Scanner, Scanners, Settings,
     Tray, Whites, save_page,
@@ -509,6 +513,33 @@ fn closing_asks_first_while_scans_are_not_saved() {
 
     save(&mut app, "Export 1 page");
     assert!(!close(&mut app), "the scan is saved");
+}
+
+#[test]
+fn an_update_does_not_throw_scans_away() {
+    let (dir, program) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let github = GitHub::with_release("2.0.0");
+    let scanner = Arc::new(Pretend { pages: 1, ..Pretend::default() });
+    let tool = ScanToPdfTool::new(scanner, dir.path(), Whites::load(dir.path().join("white.tsv")));
+    let updates = github.updates(program.path());
+    let mut app = Harness::builder().with_size(vec2(1280.0, 800.0)).build_eframe(|cc| {
+        ToolkitApp::with_scan_tool(&cc.egui_ctx, RecentFiles::default(), tool).with_updates(updates)
+    });
+    click(&mut app, "Scan to PDF: Scan, add PDFs, combine");
+    wait_until(&mut app, |app| has_button(app, "Start scanning"));
+    click(&mut app, "Start scanning");
+    wait_until(&mut app, |app| has_button(app, "Export 1 page"));
+
+    click(&mut app, "Check for updates");
+    wait_until(&mut app, |app| has_button(app, "Update"));
+    click(&mut app, "Update");
+    wait_until(&mut app, |_| program.path().join("toolkit.old.exe").exists());
+    // What Windows does once the app asks it to close the window.
+    assert!(close(&mut app));
+    click(&mut app, "Keep open");
+
+    assert!(has_button(&app, "Export 1 page"));
+    assert!(has_button(&app, "Restart to update"), "the new version is already in place");
 }
 
 #[test]

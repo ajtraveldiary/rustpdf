@@ -27,6 +27,8 @@ pub trait Tool {
     fn drop_text(&self, count: usize) -> String;
     /// Runs every frame, also while another screen is open. Files the tool made go in `recent`.
     fn update(&mut self, recent: &mut RecentFiles);
+    /// Whether it is making a file, which would stop if the app were closed.
+    fn is_busy(&self) -> bool;
     /// What to tell the user if the app is closed now and that would lose their work.
     fn unsaved(&self) -> Option<&'static str> {
         None

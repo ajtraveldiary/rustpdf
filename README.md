@@ -1,6 +1,7 @@
 # Toolkit
 
-A small desktop app that collects personal tools in one window. It works offline.
+A small desktop app that collects personal tools in one window. It works offline, and only goes online when you
+[check for updates](#updates).
 
 Home lists the tools and the last eight files you made. That list is kept only on this PC, in
 `%LOCALAPPDATA%\Toolkit\recent.tsv`; Clear list empties it without touching the files.
@@ -160,9 +161,24 @@ smaller. Images have 150 dots per inch, or 300 with Extra sharp. Very large page
 You need to know the password; the app can't find one out. It is not stored anywhere. Restrictions on printing or
 editing are removed too.
 
+## Updates
+
+Click Check for updates at the bottom left. If there is a newer version, Update downloads it, puts it in the place of
+the app and restarts. A file that is being made is finished first, and scans that are not exported are asked about.
+Other work that is not exported is lost. If something goes wrong, the version you have stays.
+
+New versions come from this project's
+[releases on GitHub](https://github.com/ajtraveldiary/rustpdf/releases). The app asks GitHub for the newest one and
+sends nothing about you or your files. Before a download is used, it is compared with the checksum that GitHub has for
+it. The app has to be in a folder where you may change files.
+
 ## Getting started
 
-You need Windows and the current stable [Rust](https://rustup.rs). In this folder:
+To only use the app, download `toolkit.exe` from the
+[newest release](https://github.com/ajtraveldiary/rustpdf/releases/latest) and put it in a folder of its own. It is not
+signed, so Windows may warn you the first time.
+
+To build it yourself, you need Windows and the current stable [Rust](https://rustup.rs). In this folder:
 
 - `cargo run` starts the app. The first build takes several minutes.
 - `cargo build --release` builds `target/release/toolkit.exe`, which you can copy anywhere.

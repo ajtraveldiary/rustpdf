@@ -218,6 +218,10 @@ impl<T: PageTask> Tool for PageScreen<T> {
         }
     }
 
+    fn is_busy(&self) -> bool {
+        self.save.is_busy()
+    }
+
     fn update(&mut self, recent: &mut RecentFiles) {
         if self.save.update(recent) {
             self.task.saved();
