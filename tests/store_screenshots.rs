@@ -19,8 +19,6 @@ type App = Harness<'static, ToolkitApp>;
 type Color = [f32; 3];
 
 const BLUE: Color = [0.10, 0.45, 0.91];
-const GREEN: Color = [0.09, 0.50, 0.22];
-const RED: Color = [0.85, 0.19, 0.15];
 const GREY: Color = [0.84, 0.86, 0.88];
 
 /// The Store wants at least 1366 x 768 pixels. This makes 1920 x 1200.
@@ -107,14 +105,8 @@ fn screenshots() {
     let folder = dir.path().join("Documents");
     std::fs::create_dir(&folder).unwrap();
     let report = document(&folder, "Annual report", 8, BLUE);
-    let garden = document(&folder, "Garden plan", 5, GREEN);
-    let recipes = document(&folder, "Recipes", 6, RED);
 
-    let mut app = open();
-    photograph(&mut app, "1 home");
-
-    drop_on(&mut app, &[report.clone(), garden, recipes]);
-    photograph(&mut app, "2 merge");
+    photograph(&mut open(), "1 home");
 
     for (tool, name) in
         [("Organize PDF", "3 pages"), ("Compress PDF", "4 compress"), ("PDF to images", "5 images")]
