@@ -191,6 +191,8 @@ To build it yourself, you need Windows and the current stable [Rust](https://rus
 
 [CONTRIBUTING.md](CONTRIBUTING.md) covers the development workflow, the tests and how to add a tool.
 
-## Font
+## License
 
-The text is set in Google Sans, included under the SIL Open Font License (`assets/fonts/OFL.txt`).
+Rustic PDF is free to use, change and share under the [MIT License](LICENSE).
+
+The text is set in Google Sans, which has a license of its own: the SIL Open Font License (`assets/fonts/OFL.txt`).

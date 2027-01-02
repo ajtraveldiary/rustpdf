@@ -3,6 +3,7 @@ name = "toolkit"
 version = "1.0.0"
 edition = "2024"
 description = "Offline tools for PDF files"
+license = "MIT"
 publish = false
 
 [dependencies]
