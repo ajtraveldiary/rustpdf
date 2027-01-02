@@ -83,7 +83,7 @@ impl Tool for ScanToPdfTool {
 
     fn unsaved(&self) -> Option<&'static str> {
         let has_unsaved = self.scanner.is_scanning() || self.has_new_scans && self.view.desk().has_scans();
-        has_unsaved.then_some("Your scans are not saved yet. Closing Toolkit throws them away.")
+        has_unsaved.then_some("Your scans are not saved yet. Closing the app throws them away.")
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, window: &eframe::Frame) {

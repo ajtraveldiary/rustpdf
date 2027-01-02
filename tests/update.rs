@@ -134,7 +134,7 @@ fn a_download_that_stops_halfway_is_thrown_away() {
     let mut app = check(&github, &dir, "Version 2.0.0 is available");
 
     click(&mut app, "Update");
-    wait_until(&mut app, |app| app.query_by_label("Toolkit was not updated").is_some());
+    wait_until(&mut app, |app| app.query_by_label("The app was not updated").is_some());
 
     assert_nothing_changed(dir.path());
 }
@@ -153,7 +153,7 @@ fn a_download_can_be_cancelled() {
     click(&mut app, "Cancel");
     wait_until(&mut app, |app| app.query_by_label("Updating…").is_none());
 
-    assert!(app.query_by_label("Toolkit was not updated").is_none(), "that was the intention");
+    assert!(app.query_by_label("The app was not updated").is_none(), "that was the intention");
     // The dialog doesn't wait for the other thread, which removes its file a moment later.
     wait_until(&mut app, |_| files() == 1);
     assert_nothing_changed(dir.path());
@@ -262,4 +262,15 @@ fn says_when_there_is_no_internet() {
     github.address = "http://127.0.0.1:1".to_string();
 
     check(&github, &dir, "Check your internet connection");
+}
+
+#[test]
+fn an_app_from_the_store_leaves_updates_to_windows() {
+    let mut app = Harness::builder()
+        .with_size(vec2(1280.0, 800.0))
+        .build_eframe(|cc| ToolkitApp::new(&cc.egui_ctx, RecentFiles::default()).with_updates(None));
+    app.run_steps(4);
+
+    assert!(!has_button(&app, CHECK));
+    assert!(app.query_by_label(&format!("Version {}", env!("CARGO_PKG_VERSION"))).is_some());
 }

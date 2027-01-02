@@ -1,7 +1,8 @@
-# Toolkit
+# Rustic PDF
 
-A small desktop app that collects personal tools in one window. It works offline, and only goes online when you
-[check for updates](#updates).
+A small desktop app for Windows with six tools for PDFs in one window. It works offline. The version from the Microsoft
+Store never goes online itself, and the one from GitHub only when you [check for updates](#updates). See also the
+[privacy policy](PRIVACY.md).
 
 Home lists the tools and the last eight files you made. That list is kept only on this PC, in
 `%LOCALAPPDATA%\Toolkit\recent.tsv`; Clear list empties it without touching the files.
@@ -162,6 +163,9 @@ You need to know the password; the app can't find one out. It is not stored anyw
 editing are removed too.
 
 ## Updates
+
+The Microsoft Store updates the version you got there, so that one has no button for it. The rest of this part is about
+the version from GitHub.
 
 Click Check for updates at the bottom left. If there is a newer version, Update downloads it, puts it in the place of
 the app and restarts. A file that is being made is finished first, and scans that are not exported are asked about.

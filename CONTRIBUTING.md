@@ -1,6 +1,6 @@
 # Contributing
 
-How to build, change and test Toolkit. For what the app does, see the [README](README.md).
+How to build, change and test Rustic PDF. For what the app does, see the [README](README.md).
 
 ## Setup
 
@@ -67,6 +67,7 @@ subject doesn't make it clear.
 | `src/closing.rs` | Asks before the window closes, if that would lose work |
 | `src/home.rs` | Home |
 | `src/update/` | Updates the app: `server.rs` asks GitHub, `install.rs` replaces the program |
+| `src/package.rs` | Whether the app came from the Microsoft Store |
 | `src/recent.rs` | The list of files made lately |
 | `src/store.rs` | Reads and saves the small files in which the app remembers things |
 | `src/folders.rs` | Where the user's documents are |
@@ -87,6 +88,8 @@ subject doesn't make it clear.
 | `tests/real_scanner.rs` | Uses the scanner on your PC, only when asked for |
 | `tests/update.rs` | Updates the app from a pretend GitHub |
 | `tests/common/` | Builds small PDFs, drives the window, and pretends to be GitHub |
+| `tests/store_screenshots.rs` | Makes the pictures for the Microsoft Store, only when asked for |
+| `packaging/` | The package for the Microsoft Store, its logos and the words of its page |
 | `.github/workflows/release.yml` | Checks pull requests, and publishes releases |
 
 Most files start with a `//!` line that says what they are for.
@@ -101,6 +104,7 @@ Most files start with a `//!` line that says what they are for.
 - **The window never waits.** Slow work runs on another thread; see `job.rs` and `previews.rs` in
   `src/screen/`. Long work counts its steps in a `Progress`, which also stops it when the user cancels.
 - **The app works offline.** Only `src/update/` goes online, and only when the user clicks Check for updates.
+  A copy from the Microsoft Store leaves that to Windows, so it never goes online.
 
 ## Tests
 
@@ -146,6 +150,29 @@ git push origin v0.3.0
 
 GitHub runs all checks, builds `toolkit.exe` and publishes the release. From then on the app offers it as an update.
 It looks for a file with exactly that name, so don't rename it.
+
+### In the Microsoft Store
+
+[packaging/UPLOAD_TO_STORE.md](packaging/UPLOAD_TO_STORE.md) goes through the whole upload, and has the Store's rules.
+In short:
+
+Once only: reserve the name in [Partner Center](https://partner.microsoft.com/dashboard), copy
+`packaging/identity.example.json` to `packaging/identity.json`, and fill in what Product identity shows there. It is not
+secret, so commit it.
+
+For every version, build the package from the commit with the tag and upload it from `target\store`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File packaging\build.ps1
+```
+
+With `-Test` it gets a made-up identity. The Store doesn't take that one, but it shows whether the package can be made.
+The words for the Store page are in [packaging/listing/listing.md](packaging/listing/listing.md). This makes the
+pictures:
+
+```powershell
+cargo test --test store_screenshots -- --ignored
+```
 
 ## Release build
 

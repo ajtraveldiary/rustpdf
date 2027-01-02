@@ -16,6 +16,8 @@ use semver::Version;
 
 pub use self::server::Server;
 use self::server::{Download, Release};
+use crate::NAME;
+use crate::package::is_packaged;
 use crate::screen::job::RepaintOnDrop;
 use crate::theme::{self, COLORS};
 
@@ -93,11 +95,14 @@ impl Updates {
         Self { server, program, version, step: Step::Closed }
     }
 
-    /// For the program that is running.
-    pub fn of_this_app() -> Self {
+    /// For the program that is running. None if Windows updates it, as with the Microsoft Store.
+    pub fn of_this_app() -> Option<Self> {
+        if is_packaged() {
+            return None;
+        }
         let version = Version::parse(env!("CARGO_PKG_VERSION")).expect("Cargo only takes valid versions");
         // Without a path the app works as usual, and an update says that it can't replace the file.
-        Self::new(Server::github(), std::env::current_exe().unwrap_or_default(), version)
+        Some(Self::new(Server::github(), std::env::current_exe().unwrap_or_default(), version))
     }
 
     /// Only once the app runs, because until then the old version may still be needed.
@@ -132,9 +137,9 @@ impl Updates {
         {
             // There is no window left to say it in.
             rfd::MessageDialog::new()
-                .set_title("Toolkit")
+                .set_title(NAME)
                 .set_level(rfd::MessageLevel::Warning)
-                .set_description(format!("Toolkit was updated, but could not be opened again: {error}"))
+                .set_description(format!("{NAME} was updated, but could not be opened again: {error}"))
                 .show();
         }
     }
@@ -232,7 +237,7 @@ impl Updates {
             Step::Available(release) => {
                 heading(ui, &format!("Version {} is available", release.version));
                 ui.label(format!(
-                    "You have version {}. Toolkit restarts after the update, so export your work first.",
+                    "You have version {}. The app restarts after the update, so export your work first.",
                     self.version
                 ));
                 ui.add_space(16.0);
@@ -250,12 +255,12 @@ impl Updates {
             }
             Step::Installed => {
                 heading(ui, "The update is ready");
-                ui.label("Toolkit restarts when the file you are making is finished.");
+                ui.label("The app restarts when the file you are making is finished.");
                 ui.add_space(16.0);
                 theme::button(ui, "", "Restart later", true).clicked().then_some(Choice::Later)
             }
             Step::Failed(reason) => {
-                heading(ui, "Toolkit was not updated");
+                heading(ui, "The app was not updated");
                 ui.label(reason);
                 ui.add_space(16.0);
                 two_buttons(ui, "Try again", "Close")

@@ -4,6 +4,7 @@ use std::path::Path;
 
 use eframe::egui::{self, Align2, Response, Sense, vec2};
 
+use crate::NAME;
 use crate::closing::Closing;
 use crate::drop_hint;
 use crate::home::Home;
@@ -33,7 +34,8 @@ pub struct ToolkitApp {
     home: Home,
     recent: RecentFiles,
     closing: Closing,
-    updates: Updates,
+    /// None if Windows updates the app.
+    updates: Option<Updates>,
 }
 
 impl ToolkitApp {
@@ -53,9 +55,9 @@ impl ToolkitApp {
         }
     }
 
-    /// The same app, updated from elsewhere. For tests.
-    pub fn with_updates(self, updates: Updates) -> Self {
-        Self { updates, ..self }
+    /// The same app, updated from elsewhere or by Windows. For tests.
+    pub fn with_updates(self, updates: impl Into<Option<Updates>>) -> Self {
+        Self { updates: updates.into(), ..self }
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui, narrow: bool) {
@@ -64,7 +66,7 @@ impl ToolkitApp {
         if !narrow {
             ui.horizontal(|ui| {
                 ui.add_space(ITEM_PADDING);
-                ui.label(egui::RichText::new("Toolkit").size(22.0).color(COLORS.muted));
+                ui.label(egui::RichText::new(NAME).size(22.0).color(COLORS.muted));
             });
             ui.add_space(12.0);
         }
@@ -79,18 +81,23 @@ impl ToolkitApp {
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| self.update_item(ui, narrow));
     }
 
-    /// At the bottom of the sidebar: which version this is, and a button to get a newer one.
+    /// At the bottom of the sidebar: which version this is, and a button to get a newer one, unless
+    /// Windows does that.
     fn update_item(&mut self, ui: &mut egui::Ui, narrow: bool) {
-        let version = format!("Version {}", self.updates.version());
+        let version = match &self.updates {
+            Some(updates) => format!("Version {}", updates.version()),
+            None => format!("Version {}", env!("CARGO_PKG_VERSION")),
+        };
         if !narrow {
             ui.horizontal(|ui| {
                 ui.add_space(ITEM_PADDING);
                 ui.label(egui::RichText::new(&version).size(12.0).color(COLORS.muted));
             });
         }
-        let item = sidebar_item(ui, icon::REFRESH, self.updates.button(), false, narrow);
+        let Some(updates) = &mut self.updates else { return };
+        let item = sidebar_item(ui, icon::REFRESH, updates.button(), false, narrow);
         if item.on_hover_text(version).clicked() {
-            self.updates.clicked(ui.ctx());
+            updates.clicked(ui.ctx());
         }
     }
 
@@ -128,10 +135,12 @@ impl eframe::App for ToolkitApp {
             // Behind the question is what it is about.
             self.screen = Screen::Tool(tool);
         }
-        if was_asking && !self.closing.is_asking() && !self.closing.is_decided() {
-            self.updates.stay_open();
+        if let Some(updates) = &mut self.updates {
+            if was_asking && !self.closing.is_asking() && !self.closing.is_decided() {
+                updates.stay_open();
+            }
+            updates.show(ui.ctx(), self.tools.iter().any(|tool| tool.is_busy()));
         }
-        self.updates.show(ui.ctx(), self.tools.iter().any(|tool| tool.is_busy()));
         let narrow = ui.available_width() < NARROW_WINDOW;
         egui::Panel::left("sidebar")
             .exact_size(if narrow { NARROW_SIDEBAR_WIDTH } else { SIDEBAR_WIDTH })
@@ -152,7 +161,9 @@ impl eframe::App for ToolkitApp {
     }
 
     fn on_exit(&mut self) {
-        self.updates.on_exit();
+        if let Some(updates) = &self.updates {
+            updates.on_exit();
+        }
     }
 }
 

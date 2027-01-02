@@ -1,8 +1,8 @@
 [package]
 name = "toolkit"
-version = "0.2.1"
+version = "1.0.0"
 edition = "2024"
-description = "A personal collection of small desktop tools"
+description = "Offline tools for PDF files"
 publish = false
 
 [dependencies]
@@ -23,6 +23,7 @@ thiserror = "2.0.27"
 ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"] }
 windows = { version = "0.62.2", features = [
     "Win32_Devices_ImageAcquisition",
+    "Win32_Storage_Packaging_Appx",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_Variant",
     "Win32_UI_Shell",
